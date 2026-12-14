@@ -14,7 +14,7 @@ Public otherTeacherTitle As String
 Public mathTypeFound As Boolean
 Public axMathFound As Boolean
 
-Const Version = "v3.0.0"
+Const Version = "v2.0.5"
 
 Const TEXT_GithubUrl = "https://github.com/sk8boy/cuit_thesis_template"
 Const TEXT_GiteeUrl = "https://gitee.com/tiejunwang/cuit_thesis_template"
@@ -1778,18 +1778,21 @@ Private Sub CheckEnsureStyles()
             .Font.Bold = False
             .ParagraphFormat.LineSpacingRule = wdLineSpaceExactly
             .ParagraphFormat.LineSpacing = 20
-            With ListGalleries(wdBulletGallery).ListTemplates(1).ListLevels(1)
-                .NumberFormat = ChrW(61548)
-                .TrailingCharacter = wdTrailingTab
-                .NumberStyle = wdListNumberStyleBullet
-                .NumberPosition = CentimetersToPoints(0.85)
-                .Alignment = wdListLevelAlignLeft
-                .TextPosition = CentimetersToPoints(1.7)
-                .ResetOnHigher = 0
-                .StartAt = 1
-                .Font.name = "Wingdings"
-            End With
-            .LinkToListTemplate ListGalleries(wdBulletGallery).ListTemplates(1), 1
+            ' 已链接过就不要重写图库级别：宿主会换 tplc 指纹，清掉段落的直接 numPr
+            If Not StyleHasListLink("论文无序列表") Then
+                With ListGalleries(wdBulletGallery).ListTemplates(1).ListLevels(1)
+                    .NumberFormat = ChrW(61548)
+                    .TrailingCharacter = wdTrailingTab
+                    .NumberStyle = wdListNumberStyleBullet
+                    .NumberPosition = CentimetersToPoints(0.85)
+                    .Alignment = wdListLevelAlignLeft
+                    .TextPosition = CentimetersToPoints(1.7)
+                    .ResetOnHigher = 0
+                    .StartAt = 1
+                    .Font.name = "Wingdings"
+                End With
+                .LinkToListTemplate ListGalleries(wdBulletGallery).ListTemplates(1), 1
+            End If
         End With
     End If
     If AddMissingStyle("论文无缩序号", wdStyleTypeParagraph, objStyle) Then
@@ -1803,20 +1806,23 @@ Private Sub CheckEnsureStyles()
             .Font.Bold = False
             .ParagraphFormat.LineSpacingRule = wdLineSpaceExactly
             .ParagraphFormat.LineSpacing = 20
-            With ListGalleries(wdNumberGallery).ListTemplates(7).ListLevels(1)
-                .NumberFormat = "(%1)"
-                .TrailingCharacter = wdTrailingSpace
-                .NumberStyle = wdListNumberStyleArabic
-                .NumberPosition = CentimetersToPoints(0.85)
-                .Alignment = wdListLevelAlignLeft
-                .TextPosition = CentimetersToPoints(0)
-                '.TabPosition = wdUndefined
-                .ResetOnHigher = 0
-                .StartAt = 1
-                .Font.name = "Times New Roman"
-                .LinkedStyle = "论文无缩序号"
-            End With
-            .LinkToListTemplate ListGalleries(wdNumberGallery).ListTemplates(7), 1
+            ' 已链接过就不要重写图库级别：宿主会换 tplc 指纹，清掉段落的直接 numPr
+            If Not StyleHasListLink("论文无缩序号") Then
+                With ListGalleries(wdNumberGallery).ListTemplates(7).ListLevels(1)
+                    .NumberFormat = "(%1)"
+                    .TrailingCharacter = wdTrailingSpace
+                    .NumberStyle = wdListNumberStyleArabic
+                    .NumberPosition = CentimetersToPoints(0.85)
+                    .Alignment = wdListLevelAlignLeft
+                    .TextPosition = CentimetersToPoints(0)
+                    '.TabPosition = wdUndefined
+                    .ResetOnHigher = 0
+                    .StartAt = 1
+                    .Font.name = "Times New Roman"
+                    .LinkedStyle = "论文无缩序号"
+                End With
+                .LinkToListTemplate ListGalleries(wdNumberGallery).ListTemplates(7), 1
+            End If
         End With
     End If
     If AddMissingStyle("论文有序列表", wdStyleTypeParagraph, objStyle) Then
@@ -1830,19 +1836,22 @@ Private Sub CheckEnsureStyles()
             .Font.Bold = False
             .ParagraphFormat.LineSpacingRule = wdLineSpaceExactly
             .ParagraphFormat.LineSpacing = 20
-            With ListGalleries(wdNumberGallery).ListTemplates(7).ListLevels(1)
-                .NumberFormat = "%1."
-                .TrailingCharacter = wdTrailingTab
-                .NumberStyle = wdListNumberStyleArabic
-                .NumberPosition = CentimetersToPoints(0.85)
-                .Alignment = wdListLevelAlignLeft
-                .TextPosition = CentimetersToPoints(1.7)
-                .ResetOnHigher = 0
-                .StartAt = 1
-                .Font.name = "Times New Roman"
-                .LinkedStyle = "论文有序列表"
-            End With
-            .LinkToListTemplate ListGalleries(wdNumberGallery).ListTemplates(7), 1
+            ' 已链接过就不要重写图库级别：宿主会换 tplc 指纹，清掉段落的直接 numPr
+            If Not StyleHasListLink("论文有序列表") Then
+                With ListGalleries(wdNumberGallery).ListTemplates(6).ListLevels(1)
+                    .NumberFormat = "%1."
+                    .TrailingCharacter = wdTrailingTab
+                    .NumberStyle = wdListNumberStyleArabic
+                    .NumberPosition = CentimetersToPoints(0.85)
+                    .Alignment = wdListLevelAlignLeft
+                    .TextPosition = CentimetersToPoints(1.7)
+                    .ResetOnHigher = 0
+                    .StartAt = 1
+                    .Font.name = "Times New Roman"
+                    .LinkedStyle = "论文有序列表"
+                End With
+                .LinkToListTemplate ListGalleries(wdNumberGallery).ListTemplates(6), 1
+            End If
         End With
     End If
     If AddMissingStyle("TOC 1", wdStyleTypeParagraph, objStyle) Then
@@ -1967,12 +1976,12 @@ Private Sub FixHeadingIndents()
     Debug.Print "FixHeadingIndents 归零: 样式 " & nStyle & " 个, 编号级别 " & nList & " 个"
 End Sub
 
-' 归位三个列表样式在文档中实际生效的编号位置
+' 归位三个列表样式在文档中实际生效的编号位置与样式缩进
 ' 只遍历 doc.ListTemplates，绝不改 ListGalleries（改图库会污染本机 Word 的全局设置）
-' 目标值依据：论文无缩序号要复刻"论文正文"的观感 —— 首行缩进 2 字符、续行回到左边界、不做悬挂
-' 编号级写绝对值(NumberPosition=0.85cm / TextPosition=0)，样式级同步写字符单位
-' (CharacterUnitFirstLineIndent=2，等价范例里的 w:ind firstLine=480 firstLineChars=200)，
-' 两层同义：字号变化时按字符走，宿主忽略字符单位时按 0.85cm 走，观感一致；编号之后用空格不用制表符
+' 一律"值不同才写"：写编号级别属性会让宿主重建 w:tmpl / w:lvl@w:tplc 指纹，段落上依赖
+' 旧指纹的直接 numPr 会被清掉（提升过的列表级别丢失），且编号级 w:left 每轮多加一个
+' NumberPosition(482 缇 = 24.1 磅)，缩进无限增长；收敛后不再写入，两个副作用同时止住
+' 比较用 Abs() > 1 的容差：宿主按整缇存值，精确相等可能永不收敛
 Private Sub FixListStyleIndents()
     Dim doc As Document
     Dim listTemp As ListTemplate
@@ -1982,6 +1991,12 @@ Private Sub FixListStyleIndents()
     Dim n As Integer
     Dim bHit As Boolean
     Dim nm As String
+    Dim pNum As Double
+    Dim pTxt As Double
+    Dim pSuff As Long
+    Dim sLeft As Double
+    Dim sFirst As Double
+    Dim sCharFirst As Long
 
     Set doc = ActiveDocument
     On Error Resume Next
@@ -1993,40 +2008,45 @@ Private Sub FixListStyleIndents()
                 bHit = False
                 Select Case nm
                     Case "论文无缩序号"
-                        lvl.NumberPosition = CentimetersToPoints(0.85)
-                        lvl.TextPosition = 0
-                        lvl.TrailingCharacter = wdTrailingSpace
+                        pNum = CentimetersToPoints(0.85)
+                        pTxt = 0
+                        pSuff = wdTrailingSpace
                         bHit = True
                     Case "论文有序列表"
-                        lvl.NumberPosition = CentimetersToPoints(0.85)
-                        lvl.TextPosition = CentimetersToPoints(1.7)
-                        lvl.TrailingCharacter = wdTrailingTab
+                        pNum = CentimetersToPoints(0.85)
+                        pTxt = CentimetersToPoints(1.7)
+                        pSuff = wdTrailingTab
                         bHit = True
                     Case "论文无序列表"
-                        lvl.NumberPosition = CentimetersToPoints(0.85)
-                        lvl.TextPosition = CentimetersToPoints(1.7)
-                        lvl.TrailingCharacter = wdTrailingTab
+                        pNum = CentimetersToPoints(0.85)
+                        pTxt = CentimetersToPoints(1.7)
+                        pSuff = wdTrailingTab
                         bHit = True
                 End Select
                 If bHit Then
-                    ' 样式级缩进也要每轮钉回规定值：实测每执行一次"模板检查恢复"，宿主都会
-                    ' 把该级别的 NumberPosition(0.85cm=24.1磅) 叠加进样式的 w:left，
-                    ' 而悬挂量 w:hanging 恒为 0.85 不变（有序列表样式 left 序列：2.55/3.4/4.25 厘米）。
-                    ' 这里按绝对值重写一次，累加链即被打断；必须先写绝对磅值再写字符单位，
-                    ' 只写 CharacterUnit 系属性清不掉已存在的 w:left
+                    If Abs(lvl.NumberPosition - pNum) > 1 Then lvl.NumberPosition = pNum
+                    If Abs(lvl.TextPosition - pTxt) > 1 Then lvl.TextPosition = pTxt
+                    If lvl.TrailingCharacter <> pSuff Then lvl.TrailingCharacter = pSuff
+                    Err.Clear
                     Set objStyle = doc.Styles(nm)
                     If Err.Number = 0 Then
+                        If nm = "论文无缩序号" Then
+                            ' 复刻"论文正文"的观感：首行缩进 2 字符、续行回到左边界、不做悬挂
+                            sLeft = 0
+                            sFirst = CentimetersToPoints(0.85)
+                            sCharFirst = 2
+                        Else
+                            ' 编号悬挂 0.85 厘米，文字回到 1.7 厘米
+                            sLeft = CentimetersToPoints(1.7)
+                            sFirst = CentimetersToPoints(-0.85)
+                            sCharFirst = 0
+                        End If
+                        ' 必须先写绝对磅值再写字符单位：只写 CharacterUnit 系属性清不掉已存在的 w:left
                         With objStyle.ParagraphFormat
-                            .CharacterUnitLeftIndent = 0
-                            .CharacterUnitFirstLineIndent = 0
-                            If nm = "论文无缩序号" Then
-                                .LeftIndent = 0
-                                .FirstLineIndent = CentimetersToPoints(0.85)
-                                .CharacterUnitFirstLineIndent = 2
-                            Else
-                                .LeftIndent = CentimetersToPoints(1.7)
-                                .FirstLineIndent = CentimetersToPoints(-0.85)
-                            End If
+                            If Abs(.LeftIndent - sLeft) > 1 Then .LeftIndent = sLeft
+                            If Abs(.FirstLineIndent - sFirst) > 1 Then .FirstLineIndent = sFirst
+                            If .CharacterUnitLeftIndent <> 0 Then .CharacterUnitLeftIndent = 0
+                            If .CharacterUnitFirstLineIndent <> sCharFirst Then .CharacterUnitFirstLineIndent = sCharFirst
                         End With
                         If Err.Number = 0 Then n = n + 1
                     End If
@@ -2039,8 +2059,40 @@ Private Sub FixListStyleIndents()
         Next i
     Next listTemp
     On Error GoTo 0
-    Debug.Print "FixListStyleIndents 归位的列表级别数: " & n
+    Debug.Print "FixListStyleIndents 处理的列表级别数: " & n
 End Sub
+
+' 判断样式是否已经挂到某个编号级别上（对应 numbering.xml 中 w:lvl 的 w:pStyle 反向链接）
+' 给三个列表样式块做门控：已链接就不要再重写图库模板的编号级别。实测重写会让宿主把该
+' 级别当成新的列表模板，重新生成 w:tmpl / w:lvl@w:tplc 的 GUID；段落的直接 numPr 依赖
+' tplc 指纹，指纹一变就被视为陈旧数据清掉，提升过的列表级别(如 a/b)会掉回样式级别。
+' 同时编号级 w:left 每轮叠加一个 NumberPosition，缩进随执行次数无限增长。
+' 只读 doc.ListTemplates（文档内实际生效的模板），绝不读写 ListGalleries
+Private Function StyleHasListLink(ByVal StyleName As String) As Boolean
+    Dim doc As Document
+    Dim listTemp As ListTemplate
+    Dim lvl As ListLevel
+    Dim i As Integer
+
+    Set doc = ActiveDocument
+    StyleHasListLink = False
+    On Error Resume Next
+    For Each listTemp In doc.ListTemplates
+        For i = 1 To 9
+            Set lvl = listTemp.ListLevels(i)
+            If Err.Number = 0 Then
+                If lvl.LinkedStyle = StyleName Then
+                    On Error GoTo 0
+                    StyleHasListLink = True
+                    Exit Function
+                End If
+            End If
+            Err.Clear
+            Set lvl = Nothing
+        Next i
+    Next listTemp
+    On Error GoTo 0
+End Function
 
 Private Sub CheckHeadingListGallery()
     Dim headingLevel As Integer
@@ -4228,10 +4280,10 @@ End Function
 Public Sub About_RibbonFun(ByVal control As IRibbonControl)
     MsgBox TEXT_AppName + vbCrLf _
          + vbCrLf _
-         + TEXT_Description + vbCrLf _
+         + TEXT_Description + vbCrLf _ + vbCrLf _
          + TEXT_NonCommecialPrompt + vbCrLf + vbCrLf _
          + TEXT_VersionPrompt + Version + vbCrLf _
-         + TEXT_Author + vbCrLf _
+         + TEXT_Author + vbCrLf _ + vbCrLf _
          + TEXT_GiteeUrl + vbCrLf _
          + TEXT_GithubUrl, _
         vbOKOnly + vbInformation, C_TITLE

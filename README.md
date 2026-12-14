@@ -2,7 +2,7 @@
 
 ## 简介
 
-本项目通过规范论文中的样式，并简化一些复杂操作，希望帮助学生提高毕业论文撰写效率。目前，仅支持在 Word 上的使用，已经 Word 2021 上测试可以正常执行。
+本项目通过规范论文中的样式，并简化一些复杂操作，希望帮助学生提高毕业论文撰写效率。目前，仅支持在 Word 上的使用，已经 Word 2021 和 Word 2024 上测试可以正常执行。
 
 ## 论文模版使用说明
 
@@ -312,6 +312,12 @@
             Application.ScreenRefresh
             ur.EndCustomRecord
 
+4.  手工把 .bas 代码粘回 VBE
+
+    在没有条件重新构建（`Build.ps1`）时，可以将 `CUITMacro.bas` 里的代码直接复制、粘贴到正在使用模板的 VBE 模块中进行调试。但需要注意：`.bas` 文件的第一行 `Attribute VB_Name = "CUITMacro"` 是 Word 在“文件导入”时才会用到的属性声明，并不是合法的 VBA 语句。手动粘贴时必须先删掉这一行，否则该模块会报编译错误。（`BaseInfoForm.frm` 等窗体文件含有 `Attribute` 声明与控件定义，不适合直接粘贴，只能通过“文件导入”还原。）
+
+    **提醒：** 手工粘贴只对当前打开的模板生效；要让修改在工程中永久生效，仍需同步回 `Source\VBAProject` 并重新构建发布。
+
 ### Word 自定义选项卡开发
 
 使用 [Office RibbonX Editor](https://github.com/fernandreu/office-ribbonx-editor) 对自定义选项卡进行设计开发。
@@ -342,6 +348,20 @@
         - 点击 确定 保存设置
 
     如 ![下图](Documents/Images/FixProbVBNotTrusted.png) 所示。
+
+3. 运行 Build.ps1 时报错 `-2146959355（CO_E_SERVER_EXEC_FAILURE）`，或 `Dispatch('Word.Application')` 无法创建 Word
+
+    当电脑上同时装有 WPS 和 Microsoft Word 时，WPS 可能会接管 `Word.Application` 这一 COM 入口：注册表中 `Word.Application`（含 .8/.12/.16 各版本 ProgID）都指向 WPS 的 `wps.exe /Automation`。脚本里的 `win32.Dispatch('Word.Application')` 因此会去启动 WPS 的自动化服务器，而从 64 位 Python 经 DCOM 拉起 WPS 常常失败，报“服务器运行失败”。这并不代表本机没有安装 Word，真正装好的 `WINWORD.EXE` 只是被 WPS 遮蔽了入口。
+
+    **解决办法（推荐，零改动）：** 先彻底关闭所有 WPS 进程，再手动启动一次 Microsoft Word（`WINWORD.EXE`）并保持打开，然后运行 `.\Build.ps1 -CleanBeforeBuild`。脚本会优先连接到这个正在运行的真实 Word 实例（`Dispatch` 内部第一步是按 ProgID 连接已运行对象），从而绕开有问题的 WPS 自动化入口；构建结束时脚本会自动 `Quit` 关闭它。
+
+    可先用下面的 Python 片段确认连接到的究竟是谁（`Path` 指向 `Microsoft Office\root\Office16` 才是真实 Word）：
+
+        import win32com.client as w
+        app = w.GetActiveObject('Word.Application')
+        print(app.Name, app.Path)
+
+    若想根治，可在 WPS 的设置中关闭其对 Microsoft Office 组件（Word COM 自动化）的兼容接管，或将系统默认的 Office 程序设为 Word。
 
 ## 致谢
 

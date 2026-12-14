@@ -77,11 +77,14 @@ def update_version():
     def repl(m):
         return f'{m.group(1)}{new_ver}{m.group(2)}'
 
-    old_lines = MACRO_FILE.read_text(encoding='gbk').splitlines(keepends=True)
+    # 用 newline='' 读取，避免 Python 的通用换行把 CRLF 归一成 LF，破坏 .bas 源码的字节级换行
+    with open(MACRO_FILE, 'r', encoding='gbk', newline='') as fp:
+        old_lines = fp.read().splitlines(keepends=True)
     new_lines = [pattern.sub(repl, ln) for ln in old_lines]
 
-    # 3. 写回文件
-    MACRO_FILE.write_text(''.join(new_lines), encoding='gbk', newline='')
+    # 3. 写回文件（同样用 newline=''，按原样写回，保留每行的 CRLF）
+    with open(MACRO_FILE, 'w', encoding='gbk', newline='') as fp:
+        fp.write(''.join(new_lines))
     print(f'已更新 {MACRO_FILE} -> {new_ver}')
 
 
