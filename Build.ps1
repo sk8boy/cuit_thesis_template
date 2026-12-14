@@ -19,8 +19,18 @@ param (
     [string]$OutputPath = ".\Release",
     [string]$SourcePath = ".\Source",
     [string]$DocumentPath = ".\Documents",
-    [switch]$CleanBeforeBuild
+    [switch]$CleanBeforeBuild,
+    # 版本升级开关（互斥）：-Major / -Minor / -Patch，均不传时默认 patch +1
+    [switch]$Major,
+    [switch]$Minor,
+    [switch]$Patch
 )
+
+# 版本升级开关互斥校验
+if (($Major -and $Minor) -or ($Major -and $Patch) -or ($Minor -and $Patch)) {
+    Write-Error "-Major、-Minor、-Patch 不能同时指定，请只保留一个。"
+    exit 1
+}
 
 # # 设置输出编码为 UTF-8
 # $OutputEncoding = [System.Text.Encoding]::UTF8
@@ -82,20 +92,30 @@ if (Test-Path $customUIPath) {
 $versionFile = ".\Version.txt"
 $utf8NoBom = New-Object System.Text.UTF8Encoding $false
 if (-not (Test-Path $versionFile)) {
-    # Set-Content -Path $versionFile -Value "1.0.0"
-    [System.IO.File]::WriteAllText($versionFile, "1.0.0", $utf8NoBom)
-    $newVersion = 1.0.0
+    $newVersion = "1.0.0"
+    [System.IO.File]::WriteAllText($versionFile, "$newVersion`r`n", $utf8NoBom)
 }
 else {
-    $version = (Get-Content $versionFile).Trim()
-    # 拆分版本号（Major.Minor.Patch.Build）
+    $versionRaw = [System.IO.File]::ReadAllText($versionFile)
+    $version = $versionRaw.Trim()
+    # 拆分版本号（Major.Minor.Patch）
     $versionParts = $version.Split('.')
-    $buildNumber = [int]$versionParts[2] + 1
-    $newVersion = "$($versionParts[0]).$($versionParts[1]).$buildNumber"
+    $majorNum = [int]$versionParts[0]
+    $minorNum = [int]$versionParts[1]
+    $patchNum = [int]$versionParts[2]
+    # 按开关升级对应位并清零低位；默认（不传开关）patch +1
+    if ($Major) {
+        $newVersion = "$($majorNum + 1).0.0"
+    }
+    elseif ($Minor) {
+        $newVersion = "$majorNum.$($minorNum + 1).0"
+    }
+    else {
+        $newVersion = "$majorNum.$minorNum.$($patchNum + 1)"
+    }
 
-    # 更新 version.txt
-    # Set-Content -Path $versionFile -Value $newVersion
-    [System.IO.File]::WriteAllText($versionFile, $newVersion, $utf8NoBom)
+    # 更新 version.txt（UTF-8 无 BOM + CRLF）
+    [System.IO.File]::WriteAllText($versionFile, "$newVersion`r`n", $utf8NoBom)
 }
 
 $vbaPath = Join-Path $SourcePath "VBAProject"
@@ -119,7 +139,14 @@ if (Test-Path $vbaPath) {
     else {
         Write-Error "Python 脚本执行失败，vbaProject.bin 未生成，回滚版本。"
         if (-not [string]::IsNullOrEmpty($newVersion)) {
-            [System.IO.File]::WriteAllText($versionFile, $version, $utf8NoBom)
+            if ($versionRaw) {
+                # 恢复原始文件内容（含原有换行符）
+                [System.IO.File]::WriteAllText($versionFile, $versionRaw, $utf8NoBom)
+            }
+            else {
+                # 本次构建新建的版本文件，回滚时删除
+                Remove-Item -Path $versionFile -Force -ErrorAction SilentlyContinue
+            }
         }
         exit 1
     }

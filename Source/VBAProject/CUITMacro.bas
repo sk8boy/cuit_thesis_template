@@ -14,7 +14,7 @@ Public otherTeacherTitle As String
 Public mathTypeFound As Boolean
 Public axMathFound As Boolean
 
-Const Version = "v2.0.5"
+Const Version = "v2.0.11"
 
 Const TEXT_GithubUrl = "https://github.com/sk8boy/cuit_thesis_template"
 Const TEXT_GiteeUrl = "https://gitee.com/tiejunwang/cuit_thesis_template"
@@ -1202,10 +1202,33 @@ Private Sub CheckEnsureStyles()
     Dim objStyle As Style
     Dim i As Integer
     Dim myListTemplate As ListTemplate
+    Dim selStart As Long, selEnd As Long
+    Dim p As Paragraph
+    Dim bMoved As Boolean
     
     On Error GoTo ERROR_HANDLER
     Set ur = Application.UndoRecord
     ur.StartCustomRecord "检查并恢复缺失的样式"
+
+    ' 绕过 Word 固有行为：修改"论文无缩序号"样式会把光标所在提升段(a/b)的直接 numPr 重排清掉。
+    ' 仅当光标正停在无缩序号段落时才把选区移到正文段落（找不到则首段），完成后移回；其余情况不动光标。
+    bMoved = False
+    If Selection.Paragraphs(1).Style.NameLocal = "论文无缩序号" Then
+        selStart = Selection.Start
+        selEnd = Selection.End
+        For Each p In ActiveDocument.Paragraphs
+            If p.Style.NameLocal = "论文正文" Then
+                p.Range.Select
+                bMoved = True
+                Exit For
+            End If
+        Next p
+        If Not bMoved Then
+            ActiveDocument.Paragraphs(1).Range.Select
+            bMoved = True
+        End If
+        Selection.Collapse wdCollapseStart
+    End If
     
     If AddMissingStyle("论文正文", wdStyleTypeParagraph, objStyle) Then
         With objStyle
@@ -1778,51 +1801,23 @@ Private Sub CheckEnsureStyles()
             .Font.Bold = False
             .ParagraphFormat.LineSpacingRule = wdLineSpaceExactly
             .ParagraphFormat.LineSpacing = 20
-            ' 已链接过就不要重写图库级别：宿主会换 tplc 指纹，清掉段落的直接 numPr
-            If Not StyleHasListLink("论文无序列表") Then
-                With ListGalleries(wdBulletGallery).ListTemplates(1).ListLevels(1)
-                    .NumberFormat = ChrW(61548)
-                    .TrailingCharacter = wdTrailingTab
-                    .NumberStyle = wdListNumberStyleBullet
-                    .NumberPosition = CentimetersToPoints(0.85)
-                    .Alignment = wdListLevelAlignLeft
-                    .TextPosition = CentimetersToPoints(1.7)
-                    .ResetOnHigher = 0
-                    .StartAt = 1
-                    .Font.name = "Wingdings"
-                End With
-                .LinkToListTemplate ListGalleries(wdBulletGallery).ListTemplates(1), 1
-            End If
+            ' 列表样式必然已存在，编号链接由模板自带：不重写图库级别、不 LinkToListTemplate。
+            ' 重链会铸新 numId 并清掉提升段(a/b)的直接 numPr；编号位置漂移由 FixListStyleIndents 归位。
         End With
     End If
     If AddMissingStyle("论文无缩序号", wdStyleTypeParagraph, objStyle) Then
         With objStyle
             .BaseStyle = wdStyleNormal
-            .ParagraphFormat.FirstLineIndent = CentimetersToPoints(0.85)
-            .ParagraphFormat.CharacterUnitFirstLineIndent = 2
-            .ParagraphFormat.CharacterUnitLeftIndent = 0
+            ' 无缩序号是列表样式：首行缩进完全由编号级(NumberPosition=0.85cm)提供。
+            ' 样式级不能写 FirstLineIndent/CharacterUnitFirstLineIndent（哪怕写 0）：给样式 pPr
+            ' 添加 w:ind 会触发 Word 重排，清掉光标所在提升段的直接 numPr，故样式级不写任何缩进
             .ParagraphFormat.SpaceBefore = 0
             .ParagraphFormat.SpaceAfter = 0
             .Font.Bold = False
             .ParagraphFormat.LineSpacingRule = wdLineSpaceExactly
             .ParagraphFormat.LineSpacing = 20
-            ' 已链接过就不要重写图库级别：宿主会换 tplc 指纹，清掉段落的直接 numPr
-            If Not StyleHasListLink("论文无缩序号") Then
-                With ListGalleries(wdNumberGallery).ListTemplates(7).ListLevels(1)
-                    .NumberFormat = "(%1)"
-                    .TrailingCharacter = wdTrailingSpace
-                    .NumberStyle = wdListNumberStyleArabic
-                    .NumberPosition = CentimetersToPoints(0.85)
-                    .Alignment = wdListLevelAlignLeft
-                    .TextPosition = CentimetersToPoints(0)
-                    '.TabPosition = wdUndefined
-                    .ResetOnHigher = 0
-                    .StartAt = 1
-                    .Font.name = "Times New Roman"
-                    .LinkedStyle = "论文无缩序号"
-                End With
-                .LinkToListTemplate ListGalleries(wdNumberGallery).ListTemplates(7), 1
-            End If
+            ' 列表样式必然已存在，编号链接由模板自带：不重写图库级别、不 LinkToListTemplate。
+            ' 重链会铸新 numId 并清掉提升段(a/b)的直接 numPr；编号位置漂移由 FixListStyleIndents 归位。
         End With
     End If
     If AddMissingStyle("论文有序列表", wdStyleTypeParagraph, objStyle) Then
@@ -1836,22 +1831,8 @@ Private Sub CheckEnsureStyles()
             .Font.Bold = False
             .ParagraphFormat.LineSpacingRule = wdLineSpaceExactly
             .ParagraphFormat.LineSpacing = 20
-            ' 已链接过就不要重写图库级别：宿主会换 tplc 指纹，清掉段落的直接 numPr
-            If Not StyleHasListLink("论文有序列表") Then
-                With ListGalleries(wdNumberGallery).ListTemplates(6).ListLevels(1)
-                    .NumberFormat = "%1."
-                    .TrailingCharacter = wdTrailingTab
-                    .NumberStyle = wdListNumberStyleArabic
-                    .NumberPosition = CentimetersToPoints(0.85)
-                    .Alignment = wdListLevelAlignLeft
-                    .TextPosition = CentimetersToPoints(1.7)
-                    .ResetOnHigher = 0
-                    .StartAt = 1
-                    .Font.name = "Times New Roman"
-                    .LinkedStyle = "论文有序列表"
-                End With
-                .LinkToListTemplate ListGalleries(wdNumberGallery).ListTemplates(6), 1
-            End If
+            ' 列表样式必然已存在，编号链接由模板自带：不重写图库级别、不 LinkToListTemplate。
+            ' 重链会铸新 numId 并清掉提升段(a/b)的直接 numPr；编号位置漂移由 FixListStyleIndents 归位。
         End With
     End If
     If AddMissingStyle("TOC 1", wdStyleTypeParagraph, objStyle) Then
@@ -1915,6 +1896,7 @@ Private Sub CheckEnsureStyles()
     ' 三个列表样式的编号位置也要按"样式实际链接的模板"归位：
     ' 上面各块写的是 ListGalleries 里的图库对象，值不会同步到文档已存在的编号定义上
     FixListStyleIndents
+    If bMoved Then ActiveDocument.Range(selStart, selEnd).Select
     MsgBox "已经检查了所有的模板样式，并对必要的样式进行了恢复!", vbInformation Or vbOKOnly, C_TITLE
     Application.ScreenRefresh
     ur.EndCustomRecord
@@ -1922,6 +1904,8 @@ Private Sub CheckEnsureStyles()
     
 ERROR_HANDLER:
     ShowErrorMsg err, "检查并恢复缺失的样式时出错: "
+    On Error Resume Next
+    If bMoved Then ActiveDocument.Range(selStart, selEnd).Select
     If Not (ur Is Nothing) Then ur.EndCustomRecord
 End Sub
 
@@ -2031,23 +2015,22 @@ Private Sub FixListStyleIndents()
                     Set objStyle = doc.Styles(nm)
                     If Err.Number = 0 Then
                         If nm = "论文无缩序号" Then
-                            ' 复刻"论文正文"的观感：首行缩进 2 字符、续行回到左边界、不做悬挂
-                            sLeft = 0
-                            sFirst = CentimetersToPoints(0.85)
-                            sCharFirst = 2
+                            ' 无缩序号的缩进完全由编号级(NumberPosition/TextPosition)提供，样式级绝不写缩进：
+                            ' 列表样式读 ParagraphFormat.FirstLineIndent 会返回编号派生值(24.1磅)而非 0，
+                            ' 一旦写回(哪怕 0)就给样式 pPr 落 w:ind，触发 Word 重排清掉光标所在提升段的直接 numPr
                         Else
                             ' 编号悬挂 0.85 厘米，文字回到 1.7 厘米
                             sLeft = CentimetersToPoints(1.7)
                             sFirst = CentimetersToPoints(-0.85)
                             sCharFirst = 0
+                            ' 必须先写绝对磅值再写字符单位：只写 CharacterUnit 系属性清不掉已存在的 w:left
+                            With objStyle.ParagraphFormat
+                                If Abs(.LeftIndent - sLeft) > 1 Then .LeftIndent = sLeft
+                                If Abs(.FirstLineIndent - sFirst) > 1 Then .FirstLineIndent = sFirst
+                                If .CharacterUnitLeftIndent <> 0 Then .CharacterUnitLeftIndent = 0
+                                If .CharacterUnitFirstLineIndent <> sCharFirst Then .CharacterUnitFirstLineIndent = sCharFirst
+                            End With
                         End If
-                        ' 必须先写绝对磅值再写字符单位：只写 CharacterUnit 系属性清不掉已存在的 w:left
-                        With objStyle.ParagraphFormat
-                            If Abs(.LeftIndent - sLeft) > 1 Then .LeftIndent = sLeft
-                            If Abs(.FirstLineIndent - sFirst) > 1 Then .FirstLineIndent = sFirst
-                            If .CharacterUnitLeftIndent <> 0 Then .CharacterUnitLeftIndent = 0
-                            If .CharacterUnitFirstLineIndent <> sCharFirst Then .CharacterUnitFirstLineIndent = sCharFirst
-                        End With
                         If Err.Number = 0 Then n = n + 1
                     End If
                     Err.Clear
@@ -2068,32 +2051,6 @@ End Sub
 ' tplc 指纹，指纹一变就被视为陈旧数据清掉，提升过的列表级别(如 a/b)会掉回样式级别。
 ' 同时编号级 w:left 每轮叠加一个 NumberPosition，缩进随执行次数无限增长。
 ' 只读 doc.ListTemplates（文档内实际生效的模板），绝不读写 ListGalleries
-Private Function StyleHasListLink(ByVal StyleName As String) As Boolean
-    Dim doc As Document
-    Dim listTemp As ListTemplate
-    Dim lvl As ListLevel
-    Dim i As Integer
-
-    Set doc = ActiveDocument
-    StyleHasListLink = False
-    On Error Resume Next
-    For Each listTemp In doc.ListTemplates
-        For i = 1 To 9
-            Set lvl = listTemp.ListLevels(i)
-            If Err.Number = 0 Then
-                If lvl.LinkedStyle = StyleName Then
-                    On Error GoTo 0
-                    StyleHasListLink = True
-                    Exit Function
-                End If
-            End If
-            Err.Clear
-            Set lvl = Nothing
-        Next i
-    Next listTemp
-    On Error GoTo 0
-End Function
-
 Private Sub CheckHeadingListGallery()
     Dim headingLevel As Integer
     Dim listTempl As ListTemplate
