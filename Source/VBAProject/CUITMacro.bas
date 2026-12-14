@@ -1039,6 +1039,7 @@ End Sub
 
 Public Sub RestorePageSetup()
     Dim ur As UndoRecord
+    Dim sec As Section
     
     On Error GoTo ERROR_HANDLER
     If StdPageSetup Then Exit Sub
@@ -1051,12 +1052,6 @@ Public Sub RestorePageSetup()
     With ActiveDocument.PageSetup
         .PageHeight = MillimetersToPoints(297)
         .PageWidth = MillimetersToPoints(210)
-        .TopMargin = MillimetersToPoints(25)
-        .BottomMargin = MillimetersToPoints(25)
-        .LeftMargin = MillimetersToPoints(30)
-        .RightMargin = MillimetersToPoints(30)
-        .HeaderDistance = MillimetersToPoints(15)
-        .FooterDistance = MillimetersToPoints(17.5)
         .Orientation = wdOrientPortrait
         .Gutter = 0
         .OddAndEvenPagesHeaderFooter = False
@@ -1067,6 +1062,10 @@ Public Sub RestorePageSetup()
         .MirrorMargins = False
         .TwoPagesOnOne = False
     End With
+    ' 页边距要逐节套用：第 1 节沿用封面等前置部分的规范值，其余节用正文规范值
+    For Each sec In ActiveDocument.Sections
+        ApplySectionMargins sec
+    Next sec
     'Switch on hyphenation
     With ActiveDocument
         .AutoHyphenation = False
@@ -1084,31 +1083,70 @@ ERROR_HANDLER:
     If Not (ur Is Nothing) Then ur.EndCustomRecord
 End Sub
 
-Private Function StdPageSetup() As Boolean
+' 第 1 节：上下 25mm、左右 30mm
+' 其余节：上下 25.4mm（2.54cm）、左右 31.7mm（3.17cm）
+Private Sub ApplySectionMargins(ByVal sec As Section)
+    With sec.PageSetup
+        If sec.Index = 1 Then
+            .TopMargin = MillimetersToPoints(25)
+            .BottomMargin = MillimetersToPoints(25)
+            .LeftMargin = MillimetersToPoints(30)
+            .RightMargin = MillimetersToPoints(30)
+        Else
+            .TopMargin = MillimetersToPoints(25.4)
+            .BottomMargin = MillimetersToPoints(25.4)
+            .LeftMargin = MillimetersToPoints(31.7)
+            .RightMargin = MillimetersToPoints(31.7)
+        End If
+        .HeaderDistance = MillimetersToPoints(15)
+        .FooterDistance = MillimetersToPoints(17.5)
+    End With
+End Sub
+
+' 校验单个节的页边距是否与该节应有的规范值一致
+Private Function SectionMarginsOK(ByVal sec As Section) As Boolean
+    Dim vVert As Double
+    Dim vHorz As Double
+    
     On Error Resume Next
-    With ActiveDocument.PageSetup
-        If Abs(.PageHeight - MillimetersToPoints(297)) > 1 Then
+    If sec.Index = 1 Then
+        vVert = MillimetersToPoints(25)
+        vHorz = MillimetersToPoints(30)
+    Else
+        vVert = MillimetersToPoints(25.4)
+        vHorz = MillimetersToPoints(31.7)
+    End If
+    With sec.PageSetup
+        If Abs(.TopMargin - vVert) > 1 Then
             Exit Function
         End If
-        If Abs(.PageWidth - MillimetersToPoints(210)) > 1 Then
+        If Abs(.BottomMargin - vVert) > 1 Then
             Exit Function
         End If
-        If Abs(.TopMargin - MillimetersToPoints(25)) > 1 Then
+        If Abs(.LeftMargin - vHorz) > 1 Then
             Exit Function
         End If
-        If Abs(.BottomMargin - MillimetersToPoints(25)) > 1 Then
-            Exit Function
-        End If
-        If Abs(.LeftMargin - MillimetersToPoints(30)) > 1 Then
-            Exit Function
-        End If
-        If Abs(.RightMargin - MillimetersToPoints(30)) > 1 Then
+        If Abs(.RightMargin - vHorz) > 1 Then
             Exit Function
         End If
         If Abs(.HeaderDistance - MillimetersToPoints(15)) > 1 Then
             Exit Function
         End If
         If Abs(.FooterDistance - MillimetersToPoints(17.5)) > 1 Then
+            Exit Function
+        End If
+    End With
+    SectionMarginsOK = True
+End Function
+
+Private Function StdPageSetup() As Boolean
+    Dim sec As Section
+    On Error Resume Next
+    With ActiveDocument.PageSetup
+        If Abs(.PageHeight - MillimetersToPoints(297)) > 1 Then
+            Exit Function
+        End If
+        If Abs(.PageWidth - MillimetersToPoints(210)) > 1 Then
             Exit Function
         End If
         If .Orientation <> wdOrientPortrait Then
@@ -1139,6 +1177,12 @@ Private Function StdPageSetup() As Boolean
             Exit Function
         End If
     End With
+    ' 各节的规范页边距不同，逐节核对，任一节不符即视为需要恢复
+    For Each sec In ActiveDocument.Sections
+        If Not SectionMarginsOK(sec) Then
+            Exit Function
+        End If
+    Next sec
     With ActiveDocument
         If .AutoHyphenation Then
             Exit Function
@@ -1857,6 +1901,9 @@ Private Sub CheckEnsureStyles()
         End With
     End If
     
+    ' 标题缩进有两个来源：样式自身的绝对缩进(w:left)，以及编号级别的缩进(w:ind)。
+    ' 上面各样式块只写了 CharacterUnitLeftIndent(对应 w:leftChars)，清不掉 w:left，故在此统一归零
+    FixHeadingIndents
     MsgBox "已经检查了所有的模板样式，并对必要的样式进行了恢复!", vbInformation Or vbOKOnly, C_TITLE
     Application.ScreenRefresh
     ur.EndCustomRecord
@@ -1865,6 +1912,57 @@ Private Sub CheckEnsureStyles()
 ERROR_HANDLER:
     ShowErrorMsg err, "检查并恢复缺失的样式时出错: "
     If Not (ur Is Nothing) Then ur.EndCustomRecord
+End Sub
+
+' 将链接到"标题 1"至"标题 9"的列表级别位置归零
+' 依据：模板的 abstractNum 21（heading 1-9 通过 numId 17 挂在上面）各级自带
+' w:ind left=hanging=432 缇，即 0.76cm 左缩进；编号级别的段落属性优先级高于样式，
+' 所以只改样式的 CharacterUnitLeftIndent 压不住，必须改列表级别本身。
+' 归零标题样式的缩进：样式自身的绝对缩进 + 编号级别的编号位置与文本位置
+' 样式级 CharacterUnitLeftIndent 只写 w:leftChars，清不掉 w:left（旧文档里常是 432/576/720 缇，
+' 即 0.76/1.02/1.27 厘米）；而编号级别自带的 w:ind 优先级又高于样式，所以两处都要归零才干净。
+Private Sub FixHeadingIndents()
+    Dim doc As Document
+    Dim objStyle As Style
+    Dim listTemp As ListTemplate
+    Dim lvl As ListLevel
+    Dim i As Integer
+    Dim nStyle As Integer
+    Dim nList As Integer
+
+    Set doc = ActiveDocument
+    On Error Resume Next
+    For i = 1 To 9
+        Set objStyle = doc.Styles("标题 " & i)
+        If Err.Number = 0 Then
+            With objStyle.ParagraphFormat
+                .LeftIndent = 0
+                .CharacterUnitLeftIndent = 0
+                .FirstLineIndent = 0
+                .CharacterUnitFirstLineIndent = 0
+            End With
+            If Err.Number = 0 Then nStyle = nStyle + 1
+        End If
+        Err.Clear
+        Set objStyle = Nothing
+    Next i
+
+    For Each listTemp In doc.ListTemplates
+        For i = 1 To 9
+            Set lvl = listTemp.ListLevels(i)
+            If Err.Number = 0 Then
+                If lvl.LinkedStyle = "标题 " & i Then
+                    lvl.NumberPosition = 0
+                    lvl.TextPosition = 0
+                    If Err.Number = 0 Then nList = nList + 1
+                End If
+            End If
+            Err.Clear
+            Set lvl = Nothing
+        Next i
+    Next listTemp
+    On Error GoTo 0
+    Debug.Print "FixHeadingIndents 归零: 样式 " & nStyle & " 个, 编号级别 " & nList & " 个"
 End Sub
 
 Private Sub CheckHeadingListGallery()
