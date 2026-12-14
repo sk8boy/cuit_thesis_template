@@ -1795,10 +1795,9 @@ Private Sub CheckEnsureStyles()
     If AddMissingStyle("论文无缩序号", wdStyleTypeParagraph, objStyle) Then
         With objStyle
             .BaseStyle = wdStyleNormal
-            .ParagraphFormat.FirstLineIndent = 0
-            .ParagraphFormat.CharacterUnitFirstLineIndent = 0
+            .ParagraphFormat.FirstLineIndent = CentimetersToPoints(0.85)
+            .ParagraphFormat.CharacterUnitFirstLineIndent = 2
             .ParagraphFormat.CharacterUnitLeftIndent = 0
-            .ParagraphFormat.TabStops.Add 48, wdAlignTabLeft
             .ParagraphFormat.SpaceBefore = 0
             .ParagraphFormat.SpaceAfter = 0
             .Font.Bold = False
@@ -1806,7 +1805,7 @@ Private Sub CheckEnsureStyles()
             .ParagraphFormat.LineSpacing = 20
             With ListGalleries(wdNumberGallery).ListTemplates(7).ListLevels(1)
                 .NumberFormat = "(%1)"
-                .TrailingCharacter = wdTrailingTab
+                .TrailingCharacter = wdTrailingSpace
                 .NumberStyle = wdListNumberStyleArabic
                 .NumberPosition = CentimetersToPoints(0.85)
                 .Alignment = wdListLevelAlignLeft
@@ -1904,6 +1903,9 @@ Private Sub CheckEnsureStyles()
     ' 标题缩进有两个来源：样式自身的绝对缩进(w:left)，以及编号级别的缩进(w:ind)。
     ' 上面各样式块只写了 CharacterUnitLeftIndent(对应 w:leftChars)，清不掉 w:left，故在此统一归零
     FixHeadingIndents
+    ' 三个列表样式的编号位置也要按"样式实际链接的模板"归位：
+    ' 上面各块写的是 ListGalleries 里的图库对象，值不会同步到文档已存在的编号定义上
+    FixListStyleIndents
     MsgBox "已经检查了所有的模板样式，并对必要的样式进行了恢复!", vbInformation Or vbOKOnly, C_TITLE
     Application.ScreenRefresh
     ur.EndCustomRecord
@@ -1963,6 +1965,81 @@ Private Sub FixHeadingIndents()
     Next listTemp
     On Error GoTo 0
     Debug.Print "FixHeadingIndents 归零: 样式 " & nStyle & " 个, 编号级别 " & nList & " 个"
+End Sub
+
+' 归位三个列表样式在文档中实际生效的编号位置
+' 只遍历 doc.ListTemplates，绝不改 ListGalleries（改图库会污染本机 Word 的全局设置）
+' 目标值依据：论文无缩序号要复刻"论文正文"的观感 —— 首行缩进 2 字符、续行回到左边界、不做悬挂
+' 编号级写绝对值(NumberPosition=0.85cm / TextPosition=0)，样式级同步写字符单位
+' (CharacterUnitFirstLineIndent=2，等价范例里的 w:ind firstLine=480 firstLineChars=200)，
+' 两层同义：字号变化时按字符走，宿主忽略字符单位时按 0.85cm 走，观感一致；编号之后用空格不用制表符
+Private Sub FixListStyleIndents()
+    Dim doc As Document
+    Dim listTemp As ListTemplate
+    Dim lvl As ListLevel
+    Dim objStyle As Style
+    Dim i As Integer
+    Dim n As Integer
+    Dim bHit As Boolean
+    Dim nm As String
+
+    Set doc = ActiveDocument
+    On Error Resume Next
+    For Each listTemp In doc.ListTemplates
+        For i = 1 To 9
+            Set lvl = listTemp.ListLevels(i)
+            If Err.Number = 0 Then
+                nm = lvl.LinkedStyle
+                bHit = False
+                Select Case nm
+                    Case "论文无缩序号"
+                        lvl.NumberPosition = CentimetersToPoints(0.85)
+                        lvl.TextPosition = 0
+                        lvl.TrailingCharacter = wdTrailingSpace
+                        bHit = True
+                    Case "论文有序列表"
+                        lvl.NumberPosition = CentimetersToPoints(0.85)
+                        lvl.TextPosition = CentimetersToPoints(1.7)
+                        lvl.TrailingCharacter = wdTrailingTab
+                        bHit = True
+                    Case "论文无序列表"
+                        lvl.NumberPosition = CentimetersToPoints(0.85)
+                        lvl.TextPosition = CentimetersToPoints(1.7)
+                        lvl.TrailingCharacter = wdTrailingTab
+                        bHit = True
+                End Select
+                If bHit Then
+                    ' 样式级缩进也要每轮钉回规定值：实测每执行一次"模板检查恢复"，宿主都会
+                    ' 把该级别的 NumberPosition(0.85cm=24.1磅) 叠加进样式的 w:left，
+                    ' 而悬挂量 w:hanging 恒为 0.85 不变（有序列表样式 left 序列：2.55/3.4/4.25 厘米）。
+                    ' 这里按绝对值重写一次，累加链即被打断；必须先写绝对磅值再写字符单位，
+                    ' 只写 CharacterUnit 系属性清不掉已存在的 w:left
+                    Set objStyle = doc.Styles(nm)
+                    If Err.Number = 0 Then
+                        With objStyle.ParagraphFormat
+                            .CharacterUnitLeftIndent = 0
+                            .CharacterUnitFirstLineIndent = 0
+                            If nm = "论文无缩序号" Then
+                                .LeftIndent = 0
+                                .FirstLineIndent = CentimetersToPoints(0.85)
+                                .CharacterUnitFirstLineIndent = 2
+                            Else
+                                .LeftIndent = CentimetersToPoints(1.7)
+                                .FirstLineIndent = CentimetersToPoints(-0.85)
+                            End If
+                        End With
+                        If Err.Number = 0 Then n = n + 1
+                    End If
+                    Err.Clear
+                    Set objStyle = Nothing
+                End If
+            End If
+            Err.Clear
+            Set lvl = Nothing
+        Next i
+    Next listTemp
+    On Error GoTo 0
+    Debug.Print "FixListStyleIndents 归位的列表级别数: " & n
 End Sub
 
 Private Sub CheckHeadingListGallery()
