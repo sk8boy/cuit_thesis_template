@@ -1,4 +1,4 @@
-param(
+﻿param(
     [Parameter(Mandatory = $true)]
     [string]$Version, # 例如 "v1.2.0"
     [string]$TargetBranch = "main",

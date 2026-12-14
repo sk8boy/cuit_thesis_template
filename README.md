@@ -215,8 +215,10 @@
 ### 工程目录结构和文件说明
 
 ```
+├───.gitattributes              # 锁定各文件的换行符与编码处理方式，防止 Git 改写源码字节
 ├───Build.ps1                   # 构建工程的主脚本，使用 PowerShell 实现
 ├───LICENSE                     # 本项目使用 GPL v3 的开源协议
+├───MakeRelease.ps1             # 发布脚本，创建 Git 标签并通过 GitHub API 发布 Release
 ├───makeVBAProjectFile.py       # 构建工程的次脚本，使用 Python 实现，用来生成
 │                               # vbaProject.bin 的 VBA 工程文件
 ├───README.md                   # 说明文件
@@ -253,8 +255,10 @@
 2.  文件编码要求
 
     - 默认情况下，项目中的源文件采用 UTF-8（无 BOM）进行编码。
-    - CUITMacro.bas：该文件必须采用 GBK 编码。否则在导入 Word 后，中文会出现乱码。
-    - Build.ps1：该文件必须采用 utf8bom （UTF-8 带 BOM） 编码，否则终端上输出的中文将会是乱码。
+    - CUITMacro.bas、BaseInfoForm.frm、ThisDocument.cls：这 3 个 VBA 源文件必须采用 GBK 编码（文件中含中文注释与中文字符串）。否则在导入 Word 后，中文会出现乱码。
+    - Build.ps1、MakeRelease.ps1：所有 PowerShell 脚本必须采用 utf8bom （UTF-8 带 BOM） 编码，否则终端上输出的中文将会是乱码。
+    - 上述要求由项目根目录的 .gitattributes 固化：VBA 源文件标记为 -text，Git 按字节原样存取，不做换行符与编码转换；*.ps1 标记为 text eol=crlf，仓库内存 LF、工作区检出 CRLF，BOM 作为内容首字节随之保存。
+    - **注意：** .gitattributes 只能阻止 Git 改写文件，既不能把 UTF-8 转成 GBK，也无法替你写入 BOM。编码仍需由编辑器维持，对应配置见 .vscode/settings.json（VS Code）与 .idea/encodings.xml（PyCharm）。
 
 3.  构建工程
 

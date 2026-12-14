@@ -14,7 +14,7 @@ Public otherTeacherTitle As String
 Public mathTypeFound As Boolean
 Public axMathFound As Boolean
 
-Const Version = "v2.0.3"
+Const Version = "v3.0.0"
 
 Const TEXT_GithubUrl = "https://github.com/sk8boy/cuit_thesis_template"
 Const TEXT_GiteeUrl = "https://gitee.com/tiejunwang/cuit_thesis_template"
@@ -24,7 +24,7 @@ Const RefBrokenCommentTitle = "$_REFERENCE_BROKEN_COMMENT$"
 
 Const TEXT_AppName = "成都信息工程大学学士学位论文模板"
 Const TEXT_Author = "王铁军 @ 成都信息工程大学 计算机学院"
-Const TEXT_Description = "为使用 Word 撰写学士学位论文的同学提供一个快速上手的模板。"
+Const TEXT_Description = "为使用 Word 撰写学士学位论文的同学提供一个快速上手的模板，根据学校最新2026版要求更新。"
 Const TEXT_VersionPrompt = "版本："
 Const TEXT_NonCommecialPrompt = "仅限非商业用途"
 

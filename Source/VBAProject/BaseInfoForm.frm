@@ -1,10 +1,10 @@
 VERSION 5.00
 Begin {C62A69F0-16DC-11CE-9E98-00AA00574A4F} BaseInfoForm 
    Caption         =   "论文基础信息"
-   ClientHeight    =   9016.001
-   ClientLeft      =   105
-   ClientTop       =   448
-   ClientWidth     =   8008
+   ClientHeight    =   8180
+   ClientLeft      =   110
+   ClientTop       =   450
+   ClientWidth     =   8000
    OleObjectBlob   =   "BaseInfoForm.frx":0000
    StartUpPosition =   1  '所有者中心
 End
@@ -28,13 +28,13 @@ Private Sub OkBtn_Click() ' 确定按钮
     studentNo = tbStudentNo.Value
     college = tbCollege.Value
     major = tbMajor.Value
-    studyField = tbStudyField.Value
     firstTeacherName = tbFirstTeacherName.Value
     firstTeacherTitle = tbFirstTeacherTitle.Value
     otherTeacherName = tbOtherTeacherName.Value
     otherTeacherTitle = tbOtherTeacherTitle.Value
 
     UpdateContentControl "封面中文题目", Trim(titleCN)
+    
     UpdateContentControl "论文题目", Trim(titleCN)
 
     UpdateContentControl "封面英文题目", Trim(titleEN)
@@ -47,9 +47,8 @@ Private Sub OkBtn_Click() ' 确定按钮
     
     UpdateContentControl "专业", Trim(major)
     
-    UpdateContentControl "研究方向", Trim(studyField)
-    
     UpdateContentControl "导师", Trim(firstTeacherName)
+    
     UpdateContentControl "指导老师", Trim(firstTeacherName)
 
     UpdateContentControl "职称", Trim(firstTeacherTitle)
@@ -106,7 +105,6 @@ Private Sub UserForm_Initialize()
     studentNo = GetContentControl("学号")
     college = GetContentControl("学院")
     major = GetContentControl("专业")
-    studyField = GetContentControl("研究方向")
     firstTeacherName = GetContentControl("导师")
     firstTeacherTitle = GetContentControl("职称")
     otherTeacherName = GetContentControl("辅助导师")
@@ -134,10 +132,6 @@ Private Sub UserForm_Initialize()
     
     If major <> "专业" Then
         tbMajor.Value = major
-    End If
-    
-    If studyField <> "研究方向" Then
-        tbStudyField.Value = studyField
     End If
     
     If firstTeacherName <> "导师姓名" Then
