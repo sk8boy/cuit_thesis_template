@@ -26,7 +26,7 @@ Const TEXT_AppName = "成都信息工程大学学士学位论文模板"
 Const TEXT_Author = "王铁军 @ 成都信息工程大学 计算机学院"
 Const TEXT_Description = "为使用 Word 撰写学士学位论文的同学提供一个快速上手的模板，根据学校最新2026版要求更新。"
 Const TEXT_VersionPrompt = "版本："
-Const TEXT_NonCommecialPrompt = "仅限非商业用途"
+Const TEXT_NonCommecialPrompt = "仅限非商业用途。"
 
 
 Public Sub UpdatePages_RibbonFun(ByVal control As IRibbonControl)
@@ -256,85 +256,10 @@ Public Sub DiagnoseIssue()
     MsgBox msg, vbInformation, "诊断结果"
 End Sub
 
-Sub GetSEQFields()
-    Dim doc As Document
-    Dim fld As Field
-    Dim i As Integer
-    
-    Set doc = ActiveDocument
-    i = 1
-    
-    For Each fld In doc.Fields
-        If fld.Type = wdFieldSequence Then
-            Debug.Print "SEQ字段 #" & i & ": " & fld.Code
-            Debug.Print "当前值: " & fld.result
-            i = i + 1
-        End If
-    Next fld
-End Sub
-
-' 插入章编号
-Public Sub InsertChapterSep(ByVal control As IRibbonControl)
-    Dim rng As Range
-    Set rng = selection.Range
-    
-    If axMathFound Then
-        MsgBox "请使用AxMath菜单下的章节分割标记功能，在每章开始处插入章分隔符！", vbExclamation, C_TITLE
-    ElseIf mathTypeFound Then
-        MsgBox "请使用AxMath菜单下的章&节功能，在每章开始处插入章分隔符！", vbExclamation, C_TITLE
-    Else
-        rng.Fields.Add rng, wdFieldSequence, "CUITChap \* MERGEFORMAT \h", False
-        rng.Collapse wdCollapseEnd
-        ActiveDocument.Fields.Update
-    End If
-    
-End Sub
-
-' 辅助函数：获取SEQ字段的当前值
-Private Function GetSEQValue(seqIdentifier As String) As Integer
-    Dim doc As Document
-    Dim fld As Field
-    Dim seqValue As Integer
-    
-    Set doc = ActiveDocument
-    seqValue = 0
-    
-    For Each fld In doc.Fields
-        If fld.Type = wdFieldSequence Then
-            If InStr(fld.Code, "SEQ " & seqIdentifier) > 0 Then
-                seqValue = val(fld.result)
-                Exit For
-            End If
-        End If
-    Next fld
-    
-    GetSEQValue = seqValue
-End Function
-
-Private Function CheckSEQExist(seqIdentifier As String) As Boolean
-    Dim doc As Document
-    Dim fld As Field
-    
-    Set doc = ActiveDocument
-    seqValue = 0
-    
-    For Each fld In doc.Fields
-        If fld.Type = wdFieldSequence Then
-            If InStr(fld.Code, "SEQ " & seqIdentifier) > 0 Then
-                CheckSEQExist = True
-                Exit Function
-            End If
-        End If
-    Next fld
-    
-    CheckSEQExist = False
-End Function
-
 Public Sub InsertPicNo_RibbonFun(ByVal control As IRibbonControl)
     Dim aField As Field, bField As Field
     Dim aRange As Range
     Dim currentRange As Range
-    Dim chapNum As Integer
     Dim ur As UndoRecord
     
     On Error GoTo ERROR_HANDLER
@@ -347,9 +272,7 @@ Public Sub InsertPicNo_RibbonFun(ByVal control As IRibbonControl)
         Set aField = currentRange.Fields.Add(currentRange, wdFieldEmpty, "SEQ 图 \* ARABIC \s 1", False)
         Set aRange = .Range(currentRange.End, currentRange.End)
         aRange.text = "-"
-        Set bField = aRange.Fields.Add(currentRange, wdFieldEmpty, "QUOTE ""一九一一年一月日"" \@""D""", False)
-        Set aRange = .Range(bField.Code.End - 9, bField.Code.End - 9)
-        Set bField = aRange.Fields.Add(aRange, wdFieldEmpty, "STYLEREF ""标题 1"" \s", False)
+        Set bField = aRange.Fields.Add(currentRange, wdFieldEmpty, "STYLEREF ""标题 1"" \s", False)
     End With
     selection.TypeText " "
     If Not ApplyParaStyle("论文图题", 0, False) Then err.Raise ERR_CANCEL
@@ -379,9 +302,7 @@ Public Sub InsertTblNo_RibbonFun(ByVal control As IRibbonControl)
         Set aField = currentRange.Fields.Add(currentRange, wdFieldEmpty, "SEQ 表 \* ARABIC \s 1", False)
         Set aRange = .Range(currentRange.End, currentRange.End)
         aRange.text = "-"
-        Set bField = aRange.Fields.Add(currentRange, wdFieldEmpty, "QUOTE ""一九一一年一月日"" \@""D""", False)
-        Set aRange = .Range(bField.Code.End - 9, bField.Code.End - 9)
-        Set bField = aRange.Fields.Add(aRange, wdFieldEmpty, "STYLEREF ""标题 1"" \s", False)
+        Set bField = aRange.Fields.Add(currentRange, wdFieldEmpty, "STYLEREF ""标题 1"" \s", False)
     End With
     selection.TypeText " "
     If Not ApplyParaStyle("论文表题", 0, False) Then err.Raise ERR_CANCEL
@@ -400,7 +321,6 @@ Public Sub InsertDefNo_RibbonFun(ByVal control As IRibbonControl)
     Dim aField As Field, bField As Field
     Dim aRange As Range
     Dim currentRange As Range
-    Dim chapNum As Integer
     Dim ur As UndoRecord
     
     On Error GoTo ERROR_HANDLER
@@ -413,9 +333,7 @@ Public Sub InsertDefNo_RibbonFun(ByVal control As IRibbonControl)
         Set aField = currentRange.Fields.Add(currentRange, wdFieldEmpty, "SEQ 定义 \* ARABIC \s 1", False)
         Set aRange = .Range(currentRange.End, currentRange.End)
         aRange.text = "-"
-        Set bField = aRange.Fields.Add(currentRange, wdFieldEmpty, "QUOTE ""一九一一年一月日"" \@""D""", False)
-        Set aRange = .Range(bField.Code.End - 9, bField.Code.End - 9)
-        Set bField = aRange.Fields.Add(aRange, wdFieldEmpty, "STYLEREF ""标题 1"" \s", False)
+        Set bField = aRange.Fields.Add(currentRange, wdFieldEmpty, "STYLEREF ""标题 1"" \s", False)
     End With
     selection.TypeText "："
     currentPos = selection.Range.Start
@@ -441,7 +359,6 @@ Public Sub InsertTheoremNo_RibbonFun(ByVal control As IRibbonControl)
     Dim aField As Field, bField As Field
     Dim aRange As Range
     Dim currentRange As Range
-    Dim chapNum As Integer
     Dim ur As UndoRecord
     Dim paraStart As Long
     Dim currentPos As Long
@@ -456,9 +373,7 @@ Public Sub InsertTheoremNo_RibbonFun(ByVal control As IRibbonControl)
         Set aField = currentRange.Fields.Add(currentRange, wdFieldEmpty, "SEQ 定理 \* ARABIC \s 1", False)
         Set aRange = .Range(currentRange.End, currentRange.End)
         aRange.text = "-"
-        Set bField = aRange.Fields.Add(currentRange, wdFieldEmpty, "QUOTE ""一九一一年一月日"" \@""D""", False)
-        Set aRange = .Range(bField.Code.End - 9, bField.Code.End - 9)
-        Set bField = aRange.Fields.Add(aRange, wdFieldEmpty, "STYLEREF ""标题 1"" \s", False)
+        Set bField = aRange.Fields.Add(currentRange, wdFieldEmpty, "STYLEREF ""标题 1"" \s", False)
     End With
     selection.TypeText "："
     currentPos = selection.Range.Start
@@ -484,7 +399,6 @@ Public Sub InsertCorollaryNo_RibbonFun(ByVal control As IRibbonControl)
     Dim aField As Field, bField As Field
     Dim aRange As Range
     Dim currentRange As Range
-    Dim chapNum As Integer
     Dim ur As UndoRecord
     Dim paraStart As Long
     Dim currentPos As Long
@@ -499,9 +413,7 @@ Public Sub InsertCorollaryNo_RibbonFun(ByVal control As IRibbonControl)
         Set aField = currentRange.Fields.Add(currentRange, wdFieldEmpty, "SEQ 推论 \* ARABIC \s 1", False)
         Set aRange = .Range(currentRange.End, currentRange.End)
         aRange.text = "-"
-        Set bField = aRange.Fields.Add(currentRange, wdFieldEmpty, "QUOTE ""一九一一年一月日"" \@""D""", False)
-        Set aRange = .Range(bField.Code.End - 9, bField.Code.End - 9)
-        Set bField = aRange.Fields.Add(aRange, wdFieldEmpty, "STYLEREF ""标题 1"" \s", False)
+        Set bField = aRange.Fields.Add(currentRange, wdFieldEmpty, "STYLEREF ""标题 1"" \s", False)
     End With
     selection.TypeText "："
     currentPos = selection.Range.Start
@@ -527,7 +439,6 @@ Public Sub InsertLemmaNo_RibbonFun(ByVal control As IRibbonControl)
     Dim aField As Field, bField As Field
     Dim aRange As Range
     Dim currentRange As Range
-    Dim chapNum As Integer
     Dim ur As UndoRecord
     Dim paraStart As Long
     Dim currentPos As Long
@@ -542,9 +453,7 @@ Public Sub InsertLemmaNo_RibbonFun(ByVal control As IRibbonControl)
         Set aField = currentRange.Fields.Add(currentRange, wdFieldEmpty, "SEQ 引理 \* ARABIC \s 1", False)
         Set aRange = .Range(currentRange.End, currentRange.End)
         aRange.text = "-"
-        Set bField = aRange.Fields.Add(currentRange, wdFieldEmpty, "QUOTE ""一九一一年一月日"" \@""D""", False)
-        Set aRange = .Range(bField.Code.End - 9, bField.Code.End - 9)
-        Set bField = aRange.Fields.Add(aRange, wdFieldEmpty, "STYLEREF ""标题 1"" \s", False)
+        Set bField = aRange.Fields.Add(currentRange, wdFieldEmpty, "STYLEREF ""标题 1"" \s", False)
     End With
     selection.TypeText "："
     currentPos = selection.Range.Start
@@ -570,7 +479,6 @@ Public Sub InsertProblemNo_RibbonFun(ByVal control As IRibbonControl)
     Dim aField As Field, bField As Field
     Dim aRange As Range
     Dim currentRange As Range
-    Dim chapNum As Integer
     Dim ur As UndoRecord
     Dim paraStart As Long
     Dim currentPos As Long
@@ -585,9 +493,7 @@ Public Sub InsertProblemNo_RibbonFun(ByVal control As IRibbonControl)
         Set aField = currentRange.Fields.Add(currentRange, wdFieldEmpty, "SEQ 问题 \* ARABIC \s 1", False)
         Set aRange = .Range(currentRange.End, currentRange.End)
         aRange.text = "-"
-        Set bField = aRange.Fields.Add(currentRange, wdFieldEmpty, "QUOTE ""一九一一年一月日"" \@""D""", False)
-        Set aRange = .Range(bField.Code.End - 9, bField.Code.End - 9)
-        Set bField = aRange.Fields.Add(aRange, wdFieldEmpty, "STYLEREF ""标题 1"" \s", False)
+        Set bField = aRange.Fields.Add(currentRange, wdFieldEmpty, "STYLEREF ""标题 1"" \s", False)
     End With
     selection.TypeText "："
     currentPos = selection.Range.Start
@@ -613,7 +519,6 @@ Public Sub InsertConclusionNo_RibbonFun(ByVal control As IRibbonControl)
     Dim aField As Field, bField As Field
     Dim aRange As Range
     Dim currentRange As Range
-    Dim chapNum As Integer
     Dim ur As UndoRecord
     Dim paraStart As Long
     Dim currentPos As Long
@@ -628,9 +533,7 @@ Public Sub InsertConclusionNo_RibbonFun(ByVal control As IRibbonControl)
         Set aField = currentRange.Fields.Add(currentRange, wdFieldEmpty, "SEQ 结论 \* ARABIC \s 1", False)
         Set aRange = .Range(currentRange.End, currentRange.End)
         aRange.text = "-"
-        Set bField = aRange.Fields.Add(currentRange, wdFieldEmpty, "QUOTE ""一九一一年一月日"" \@""D""", False)
-        Set aRange = .Range(bField.Code.End - 9, bField.Code.End - 9)
-        Set bField = aRange.Fields.Add(aRange, wdFieldEmpty, "STYLEREF ""标题 1"" \s", False)
+        Set bField = aRange.Fields.Add(currentRange, wdFieldEmpty, "STYLEREF ""标题 1"" \s", False)
     End With
     selection.TypeText "："
     currentPos = selection.Range.Start
@@ -742,7 +645,6 @@ Private Sub InsertAlgorithmNo()
     Dim aField As Field, bField As Field
     Dim aRange As Range
     Dim currentRange As Range
-    Dim chapNum As Integer
     Dim ur As UndoRecord
     Dim paraStart As Long
     Dim currentPos As Long
@@ -757,9 +659,7 @@ Private Sub InsertAlgorithmNo()
         Set aField = currentRange.Fields.Add(currentRange, wdFieldEmpty, "SEQ 算法 \* ARABIC \s 1", False)
         Set aRange = .Range(currentRange.End, currentRange.End)
         aRange.text = "-"
-        Set bField = aRange.Fields.Add(currentRange, wdFieldEmpty, "QUOTE ""一九一一年一月日"" \@""D""", False)
-        Set aRange = .Range(bField.Code.End - 9, bField.Code.End - 9)
-        Set bField = aRange.Fields.Add(aRange, wdFieldEmpty, "STYLEREF ""标题 1"" \s", False)
+        Set bField = aRange.Fields.Add(currentRange, wdFieldEmpty, "STYLEREF ""标题 1"" \s", False)
     End With
     selection.TypeText " "
     If Not ApplyParaStyle("论文算法标题", 0, False) Then err.Raise ERR_CANCEL
