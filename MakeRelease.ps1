@@ -1,10 +1,21 @@
 ﻿param(
     [Parameter(Mandatory = $true)]
-    [string]$Version, # 例如 "v1.2.0"
+    [string]$Version, # 例如 "v1.2.0"（也接受 "1.2.0"，自动补全前缀 v，不会重复叠加）
     [string]$TargetBranch = "main",
-    [string]$AssetPath = ".\Release\cuit_thesis_template$Version.dotm",
-    [string]$ReleaseNotes = "自动发布的版本 $Version。"
+    [string]$AssetPath = "",
+    [string]$ReleaseNotes = ""
 )
+
+# 归一化版本号：去掉开头的 v/V 后统一加单个 v，避免 vv2.1.0 这类拼接错误
+$Version = "v" + ($Version -replace '^[vV]+', '')
+
+# 默认按 Build.ps1 的实际产物命名定位文件
+if (-not $AssetPath) {
+    $AssetPath = ".\Release\成都信息工程大学学士学位论文模板$Version.dotm"
+}
+if (-not $ReleaseNotes) {
+    $ReleaseNotes = "自动发布的版本 $Version。"
+}
 
 # 1. 创建并推送 Git 标签
 try {
@@ -19,7 +30,7 @@ catch {
 
 # 2. 通过 API 创建 Release
 $Owner = "sk8boy"
-$Repo = "cuit_dissertation_template"
+$Repo = "cuit_thesis_template"
 $AccessToken = $env:GITHUB_CUIT_PAT # 建议使用环境变量
 
 $uri = "https://api.github.com/repos/$Owner/$Repo/releases"
