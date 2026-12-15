@@ -226,9 +226,11 @@
 
 ```
 ├───.gitattributes              # 锁定各文件的换行符与编码处理方式，防止 Git 改写源码字节
-├───Build.ps1                   # 构建工程的主脚本，使用 PowerShell 实现
+├───.github\workflows
+│   └───release.yml             # 自动发布流水线：推送 v* 标签后在 GitHub 和 Gitee 同步创建 Release
+├───Build.ps1                   # 构建工程的主脚本，使用 PowerShell 实现，支持 -Major/-Minor/-Patch 版本升级开关
 ├───LICENSE                     # 本项目使用 GPL v3 的开源协议
-├───MakeRelease.ps1             # 发布脚本，创建 Git 标签并通过 GitHub API 发布 Release
+├───MakeRelease.ps1             # 一键发布脚本（备用），自动提交改动、打标签并推送双远端，Release 由流水线创建
 ├───makeVBAProjectFile.py       # 构建工程的次脚本，使用 Python 实现，用来生成
 │                               # vbaProject.bin 的 VBA 工程文件
 ├───README.md                   # 说明文件
@@ -278,6 +280,14 @@
 
     其中，可根据需要确定是否使用 “-CleanBeforeBuild” 选项。
 
+    版本号存放在 Version.txt（格式为 Major.Minor.Patch），构建时自动递增，可通过开关控制升级位（三者互斥，只能用一个）：
+
+        .\Build.ps1 -Major    # 2.0.11 -> 3.0.0，主版本号 +1，低位清零
+        .\Build.ps1 -Minor    # 2.0.11 -> 2.1.0，次版本号 +1，patch 清零
+        .\Build.ps1 -Patch    # 2.0.11 -> 2.0.12，修订号 +1（不传开关时的默认行为）
+
+    构建成功后，Version.txt、CUITMacro.bas 中的版本常量和 Release 目录下的 DOTM 产物会同步更新为新版本号；若后续步骤失败，Version.txt 会自动回滚。
+
 4.  工程构建过程
 
     - 将 Documents/cuit_dissertation_template.dotm 文件解压到 Windows 的临时目录(可在资源管理器地址栏中输入 %TEMP% 快速访问)，在临时目录下创建 WordTemplateBuild 目录对工程进行构建。
@@ -287,6 +297,79 @@
     - 创建新的 Dotm 文件。在 Windows 临时目录下，将 WordTemplateBuild\cuit_dissertation_template.dotm 重新构建（压缩成 ZIP 文件）成一个 Word 模板文件，并在文件名称后加上新发布的版本号。
 
     理解上述构建过程，对后续问题跟踪和错误调试都有帮助。
+
+### 版本发布流程
+
+本项目提供两条发布路径，最终效果一致（GitHub 与 Gitee 两侧同步出现 Release 并附带 DOTM 产物）：
+
+-   **流水线自动发布（推荐）**：本地只负责构建、提交、打标签并推送到 GitHub，其余工作全部交给 GitHub Actions；
+-   **脚本一键发布（备用）**：运行 `MakeRelease.ps1`，一条命令在本机完成自动提交、打标签与双远端推送，Release 仍由流水线创建。
+
+两种方式均为幂等设计且最终都由流水线发布：标签一旦推送到 GitHub 就会触发流水线，手工或脚本执行皆可。以下以 2.0.11 升级到大版本 3.0.0 为例。
+
+1.  公共前置
+
+    - GitHub 仓库页面 → Settings → Secrets and variables → Actions → New repository secret，添加 `GITEE_TOKEN`，值为 Gitee 私人令牌（Gitee → 设置 → 安全设置 → 私人令牌，需勾选 `projects` 权限）。仅走流水线发布时需要。
+    - 走脚本发布时，本机不需要任何令牌——`MakeRelease.ps1` 只做提交、打标签与推送（git over SSH），Release 由流水线创建；但 GitHub 仓库的 `GITEE_TOKEN` secret 仍然必须（第 1 条），否则 Gitee 侧不会出现发行版。
+    - 本机 `main` 分支默认跟踪 GitHub（origin）。若从 Gitee 克隆的工程，先执行：`git branch --set-upstream-to=origin/main main`。
+
+2.  本机构建
+
+    构建依赖本机 Word COM。`Build.ps1` 开头已内置环境检查，无需手工准备：WPS 主程序（`wps`/`wpp`/`et`）还在运行会直接拒绝构建并列出进程号；Microsoft Word 未运行则自动定位 `WINWORD.EXE` 启动，再轮询 COM 直到确实连上真 Word（最长 20 秒）才继续。原理见下文 “搭建开发环境遇到的问题” 第 3 条，构建结束时脚本会自动退出 Word；CI 等无 Word 环境可用 `-SkipEnvCheck` 跳过该检查。然后：
+
+        .\Build.ps1 -CleanBeforeBuild -Major
+
+    可根据需要添加参数 -Major、-Minor、-Patch，其中默认是发行补丁（-Patch）。
+
+3.  核对产物
+
+    - Version.txt 内容为新版本号（例如：3.0.0）；
+    - Release 目录下存在 “成都信息工程大学学士学位论文模板v3.0.0.dotm”；
+    - CUITMacro.bas 中 `Const Version = "v3.0.0"`；
+    - 大版本建议用 Word 打开产物抽检 Ribbon 菜单和编号功能。
+
+4.  提交
+
+    下面是一种可能的提交命令：
+
+        git add Version.txt Source/VBAProject/CUITMacro.bas "Release/成都信息工程大学学士学位论文模板v3.0.0.dotm"
+        git commit -m "release: v3.0.0"
+
+完成以上公共步骤后，二选一执行：
+
+**流程 A：打标签推送，交给流水线（推荐）**
+
+1.  打标签并推送到 GitHub（同时触发流水线），再补齐 Gitee 代码：
+
+        git tag -a v3.0.0 -m "Release v3.0.0"
+        git push origin main v3.0.0
+        git push gitee main
+
+    标签到达 GitHub 即触发流水线；推 Gitee 只需补代码，标签由流水线自动同步。
+
+2.  验证：GitHub 仓库 → Actions → “Release on Tag” 运行全绿；GitHub Releases 与 Gitee “发行版” 页面均出现 v3.0.0 并附带 DOTM 下载。
+
+3.  失败排查：
+
+    | 失败步骤 | 常见原因 |
+    | --- | --- |
+    | Locate build artifact | DOTM 产物未随第 4 步提交进仓库 |
+    | Push tag to Gitee | `GITEE_TOKEN` 未配置、无 projects 权限或已过期 |
+    | Create Gitee Release | Gitee API 令牌/网络问题，查看 Actions 日志中的报错信息 |
+
+    修复原因后可在 Actions 页面 Re-run job 重跑：已存在的 GitHub/Gitee Release 会被复用，不会重复创建。
+
+**流程 B：运行 MakeRelease.ps1 一键发布（备用）**
+
+1.  执行脚本：
+
+        .\MakeRelease.ps1 -Version v3.0.0   # 可选 -TargetBranch 指定分支（缺省当前分支）、-Message 覆盖提交信息
+
+    脚本依次完成：前置核对（双远端存在、Git 身份已配置、Version.txt 与 CUITMacro.bas 版本常量和 -Version 一致、Release 目录下已有对应版本的 DOTM 产物）→ 若工作区有修改或新增文件则 `git add -A` 全部提交（提交信息默认 `release: v3.0.0`，.gitignore 规则自动生效），干净则跳过直接打标签 → 创建标签（已存在则跳过）→ 推送分支和标签到 origin（触发流水线）→ 推送分支到 gitee 补齐代码。
+
+2.  后续与流程 A 相同：标签到达 GitHub 后由流水线创建两侧 Release，按脚本末尾输出的三个 URL 验证 Actions、GitHub 与 Gitee 的发布结果。
+
+    脚本不调用任何平台 API，本机无需配置令牌；任一环节失败修复后直接重跑同一条命令即可（全程幂等）。仅推送 GitHub 失败时，也可确认改动已提交后改走流程 A 手工推送。
 
 ### VB 代码的开发与调试
 
@@ -363,7 +446,7 @@
 
     当电脑上同时装有 WPS 和 Microsoft Word 时，WPS 可能会接管 `Word.Application` 这一 COM 入口：注册表中 `Word.Application`（含 .8/.12/.16 各版本 ProgID）都指向 WPS 的 `wps.exe /Automation`。脚本里的 `win32.Dispatch('Word.Application')` 因此会去启动 WPS 的自动化服务器，而从 64 位 Python 经 DCOM 拉起 WPS 常常失败，报“服务器运行失败”。这并不代表本机没有安装 Word，真正装好的 `WINWORD.EXE` 只是被 WPS 遮蔽了入口。
 
-    **解决办法（推荐，零改动）：** 先彻底关闭所有 WPS 进程，再手动启动一次 Microsoft Word（`WINWORD.EXE`）并保持打开，然后运行 `.\Build.ps1 -CleanBeforeBuild`。脚本会优先连接到这个正在运行的真实 Word 实例（`Dispatch` 内部第一步是按 ProgID 连接已运行对象），从而绕开有问题的 WPS 自动化入口；构建结束时脚本会自动 `Quit` 关闭它。
+    **解决办法（已固化进 `Build.ps1` 的构建环境检查）：** 只需彻底关闭 WPS 主程序进程（`wps`/`wpp`/`et`；`wpscloudsvr`、`ksolaunch` 等自启动后台服务不注册 ROT，无需管），然后直接运行 `.\Build.ps1`。脚本会先确认 WPS 主程序已退出，Word 未运行时按注册表 App Paths 找到 `WINWORD.EXE` 并启动，随后用 Python 轮询 `GetActiveObject('Word.Application')` 校验连通对象的 `Path` 属于真 Word——进程出现不等于已注册进 ROT，实测还需约 1.6 秒，脚本给到 20 秒上限，超时才报错退出。这样 `Dispatch` 内部第一步（按 ProgID 连接已运行对象）连到的是真实 Word 实例，从而绕开有问题的 WPS 自动化入口；构建结束时脚本会自动 `Quit` 关闭它。
 
     可先用下面的 Python 片段确认连接到的究竟是谁（`Path` 指向 `Microsoft Office\root\Office16` 才是真实 Word）：
 
