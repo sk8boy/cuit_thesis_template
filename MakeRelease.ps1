@@ -4,7 +4,7 @@
 .DESCRIPTION
     Release 的创建完全交给 GitHub Actions 流水线（GitHub 与 Gitee 两侧同步发布并上传产物），
     本脚本不直接调用任何平台 API，因此不需要任何令牌环境变量。
-    1. 前置核对：Version.txt / CUITMacro.bas 版本常量与 -Version 一致，Release 产物已生成，origin / gitee 双远端存在
+    1. 前置核对：确定目标版本（-Version 缺省时从 Version.txt 读取）、Version.txt / CUITMacro.bas 版本常量与其一致、Release 产物已生成、origin / gitee 双远端存在
     2. 自动提交：工作区存在修改或新增文件时，git add -A 全部暂存并提交（.gitignore 规则自动生效），
        提交信息默认为 "release: vX.Y.Z"，可用 -Message 覆盖；工作区干净则跳过本步
     3. 创建标签：注释标签 vX.Y.Z，已存在则跳过（支持重跑）
@@ -15,24 +15,18 @@
     推送依赖已配好的 GitHub SSH over 443 通道（~/.ssh/config 中 HostName ssh.github.com）。
 #>
 param(
-    [Parameter(Mandatory = $true)]
-    [string]$Version, # 例如 "v3.0.0"（也接受 "3.0.0"，自动规范前缀 v，不会重复叠加）
+    [string]$Version = "", # 例如 "v3.0.0"（也接受 "3.0.0"，自动规范前缀 v，不会重复叠加）；缺省时取 Version.txt 里的版本号
     [string]$TargetBranch = "", # 缺省为当前分支
     [string]$Message = "" # 缺省为 "release: vX.Y.Z"
 )
 
 $ErrorActionPreference = 'Stop'
 
-# 归一化版本号：去掉开头的 v/V 后统一加单个 v，避免 vv2.1.0 这类拼接错误
-$Version = "v" + ($Version -replace '^[vV]+', '')
-$BareVersion = $Version.Substring(1)
-
 $VersionFile = ".\Version.txt"
 $MacroBas = ".\Source\VBAProject\CUITMacro.bas"
 # 按 Build.ps1 的产物命名规则拼出 DOTM 路径；没构建就发版会在这里拦住，
 # 而不是等到流水线的 "Locate build artifact" 步才失败
 $ProjectCNName = "成都信息工程大学学士学位论文模板"
-$AssetPath = ".\Release\$ProjectCNName${Version}.dotm"
 
 $Owner = "sk8boy"
 $Repo = "cuit_thesis_template"
@@ -50,6 +44,21 @@ function Invoke-GitChecked([string]$desc, [string[]]$gitArgs) {
     & git @gitArgs
     if ($LASTEXITCODE -ne 0) { Fail $desc }
 }
+
+# ---------- 步骤 0: 确定目标版本 ----------
+# 未显式传 -Version 时，直接用 Version.txt（即 Build.ps1 刚构建出来的那个版本），
+# 日常发版因此只需 .\MakeRelease.ps1 一条命令；Version.txt 为裸版本号，前缀 v 由下方归一化补上。
+if (-not $Version) {
+    if (-not (Test-Path $VersionFile)) { Fail "未指定 -Version，且找不到 $VersionFile" }
+    $Version = (Get-Content $VersionFile -Raw).Trim()
+    if (-not $Version) { Fail "$VersionFile 内容为空，无法确定发布版本，请显式传入 -Version" }
+    Write-Host "未指定 -Version，从 $VersionFile 读取到 $Version"
+}
+
+# 归一化版本号：去掉开头的 v/V 后统一加单个 v，避免 vv2.1.0 这类拼接错误
+$Version = "v" + ($Version -replace '^[vV]+', '')
+$BareVersion = $Version.Substring(1)
+$AssetPath = ".\Release\$ProjectCNName${Version}.dotm"
 
 # ---------- 步骤 1: 前置核对 ----------
 Step "步骤 1: 前置核对（目标版本 $Version）"

@@ -363,9 +363,10 @@
 
 1.  执行脚本：
 
-        .\MakeRelease.ps1 -Version v3.0.0   # 可选 -TargetBranch 指定分支（缺省当前分支）、-Message 覆盖提交信息
+        .\MakeRelease.ps1                # 默认发布 Version.txt 里的版本
+        .\MakeRelease.ps1 -Version v3.0.0 # 也可显式指定；另可选 -TargetBranch 指定分支（缺省当前分支）、-Message 覆盖提交信息
 
-    脚本依次完成：前置核对（双远端存在、Git 身份已配置、Version.txt 与 CUITMacro.bas 版本常量和 -Version 一致、Release 目录下已有对应版本的 DOTM 产物）→ 若工作区有修改或新增文件则 `git add -A` 全部提交（提交信息默认 `release: v3.0.0`，.gitignore 规则自动生效），干净则跳过直接打标签 → 创建标签（已存在则跳过）→ 推送分支和标签到 origin（触发流水线）→ 推送分支到 gitee 补齐代码。
+    脚本依次完成：确定目标版本（未传 -Version 时读 Version.txt）→ 前置核对（双远端存在、Git 身份已配置、Version.txt 与 CUITMacro.bas 版本常量和该版本一致、Release 目录下已有对应版本的 DOTM 产物）→ 若工作区有修改或新增文件则 `git add -A` 全部提交（提交信息默认 `release: v3.0.0`，.gitignore 规则自动生效），干净则跳过直接打标签 → 创建标签（已存在则跳过）→ 推送分支和标签到 origin（触发流水线）→ 推送分支到 gitee 补齐代码。
 
 2.  后续与流程 A 相同：标签到达 GitHub 后由流水线创建两侧 Release，按脚本末尾输出的三个 URL 验证 Actions、GitHub 与 Gitee 的发布结果。
 
