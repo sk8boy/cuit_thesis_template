@@ -30,7 +30,7 @@ Public mathTypeFound As Boolean
 Public axMathFound As Boolean
 
 ' 当前模板版本号（构建脚本 makeVBAProjectFile.py 会按 Version.txt 自动替换本行）
-Const Version = "v3.0.1"
+Const Version = "v3.0.2"
 
 ' 项目仓库地址（用于“关于”对话框与“检查更新”）
 Const TEXT_GithubUrl = "https://github.com/sk8boy/cuit_thesis_template"
