@@ -1,8 +1,23 @@
 Attribute VB_Name = "CUITMacro"
+' ============================================================
+' 模块：CUITMacro（模板主模块，提供 Ribbon 按钮回调与公共过程）
+' 内容：1) 全局常量/变量：错误码、封面基础信息、版本号与仓库地址
+'       2) 题注/编号插入：图、表、定义、定理、推论、引理、问题、结论、算法
+'       3) 标题与列表样式应用、列表级别与编号调整
+'       4) 页面设置检查与恢复、模板样式检查与恢复（CheckEnsureStyles）
+'       5) 交叉引用插入（InsertCrossReference_ 及其辅助过程）
+'       6) 文本清理（多余空格、中文标点）与模板更新检查
+' 约定：*_RibbonFun 为 customUI14.xml 中 Ribbon 控件绑定的回调入口。
+' ============================================================
+'
+' ---------------- 全局常量与全局变量 ----------------
+' 自定义错误码：ERR_CANCEL 表示用户取消（静默退出，不弹窗）；
+'               ERR_USRMSG 表示面向用户的提示（仅提示，不视为严重错误）
 Global Const ERR_CANCEL = vbObjectError + 1
 Global Const ERR_USRMSG = vbObjectError + 2
 Global Const C_TITLE = "毕业论文"
 
+' 论文基础信息（由 BaseInfoForm 窗体写入，各模块共享）
 Public titleCN As String
 Public titleEN As String
 Public studentName As String
@@ -14,14 +29,18 @@ Public otherTeacherTitle As String
 Public mathTypeFound As Boolean
 Public axMathFound As Boolean
 
+' 当前模板版本号（构建脚本 makeVBAProjectFile.py 会按 Version.txt 自动替换本行）
 Const Version = "v3.0.1"
 
+' 项目仓库地址（用于“关于”对话框与“检查更新”）
 Const TEXT_GithubUrl = "https://github.com/sk8boy/cuit_thesis_template"
 Const TEXT_GiteeUrl = "https://gitee.com/tiejunwang/cuit_thesis_template"
 
+' 交叉引用相关常量：书签前缀；失效引用批注标题（当前版本未使用，预留）
 Const BookmarkPrefix = "_"
 Const RefBrokenCommentTitle = "$_REFERENCE_BROKEN_COMMENT$"
 
+' “关于”对话框展示的模板信息
 Const TEXT_AppName = "成都信息工程大学学士学位论文模板"
 Const TEXT_Author = "王铁军 @ 成都信息工程大学 计算机学院"
 Const TEXT_Description = "为使用 Word 撰写学士学位论文的同学提供一个快速上手的模板，根据学校最新2026版要求更新。"
@@ -29,6 +48,11 @@ Const TEXT_VersionPrompt = "版本："
 Const TEXT_NonCommecialPrompt = "仅限非商业用途。"
 
 
+' 过程：UpdatePages_RibbonFun（Ribbon：更新正文页数）
+' 功能：让用户输入正文起始章节标题（默认“绪论”），在“标题 1”样式段落中
+'       定位该标题，计算 正文页数 = 文档总页数 - 起始页 + 1，写入文档变量
+'       BodyPageCount，随后刷新页脚中的域和目录中含该变量的 DocVariable 域。
+' 说明：整体包在一条自定义撤销记录中。
 Public Sub UpdatePages_RibbonFun(ByVal control As IRibbonControl)
     Dim rng As Range
     Dim startPage As Integer, endPage As Integer
@@ -69,6 +93,7 @@ Public Sub UpdatePages_RibbonFun(ByVal control As IRibbonControl)
             ActiveDocument.Variables("BodyPageCount").Value = bodyPageCount
             MsgBox "正文页数: 共" & bodyPageCount & "页", vbInformation, C_TITLE
             'ActiveDocument.Fields.Add Range:=Selection.Range, Type:=wdFieldDocVariable, Text:="BodyPageCount"
+            ' 同步页脚域并更新目录中引用 BodyPageCount 的 DocVariable 域
             UpdateFooterFields
             UpdatePagesInToc
             Application.ScreenRefresh
@@ -84,6 +109,9 @@ ERROR_HANDLER:
     If Not (ur Is Nothing) Then ur.EndCustomRecord
 End Sub
 
+' 过程：UpdateFooterFields
+' 功能：遍历所有节，刷新未链接到前一节的主页脚、首页页脚、偶数页页脚中的域
+'       （使页脚页码等跟随正文页数变化）。
 Private Sub UpdateFooterFields()
     Dim sec As Section
     Dim ftr As HeaderFooter
@@ -117,6 +145,9 @@ Private Sub UpdateFooterFields()
     'MsgBox "页脚中的域已更新完成!", vbInformation, C_TITLE
 End Sub
 
+' 过程：UpdatePagesInToc
+' 功能：遍历文档所有域，对域代码中含 BodyPageCount 的 DocVariable 域执行更新
+'       （用于目录等位置显示的正文页数）。
 Private Sub UpdatePagesInToc()
     Dim fld As Field
     
@@ -137,6 +168,12 @@ End Sub
 
 
 ' 完整的更新函数 - 处理所有情况
+' 过程：UpdateContentControl
+' 功能：按标题找到文档中第一个内容控件并更新其内容（供窗体与文档事件调用）。
+' 参数：title - 内容控件标题；val - 要写入的文本。
+' 要点：- 下拉列表控件仅在列表中已有该项时才允许写入，值不在列表时回退为第一项；
+'       - 写入前临时解除 LockContents/LockContentControl，写完恢复原锁定状态；
+'       - 出错时在 ErrorHandler 中尽量恢复控件原有锁定状态。
 Public Sub UpdateContentControl(ByVal title As String, ByVal val As String)
     Dim cc As ContentControl
     Dim originalLockState As Boolean
@@ -220,6 +257,9 @@ ErrorHandler:
            "错误代码: " & err.Number, vbCritical
 End Sub
 
+' 过程：DiagnoseIssue（调试工具，当前未被调用）
+' 功能：弹窗输出“声明表格密级”内容控件的类型、锁定状态、当前值及文档保护状态，
+'       若为下拉控件还会列出全部选项，便于排查内容控件相关问题。
 Public Sub DiagnoseIssue()
     Dim cc As ContentControl
     Dim msg As String
@@ -256,6 +296,9 @@ Public Sub DiagnoseIssue()
     MsgBox msg, vbInformation, "诊断结果"
 End Sub
 
+' 过程：InsertPicNo_RibbonFun（Ribbon：插入图编号）
+' 功能：在光标处生成图题编号“图<章号>-<序号>”：章号由 STYLEREF 域引用
+'       当前“标题 1”的编号，序号由 SEQ 域按章自动递增；随后应用“论文图题”样式。
 Public Sub InsertPicNo_RibbonFun(ByVal control As IRibbonControl)
     Dim aField As Field, bField As Field
     Dim aRange As Range
@@ -287,6 +330,9 @@ ERROR_HANDLER:
     If Not (ur Is Nothing) Then ur.EndCustomRecord
 End Sub
 
+' 过程：InsertTblNo_RibbonFun（Ribbon：插入表编号）
+' 功能：在光标处生成表题编号“表<章号>-<序号>”（STYLEREF + SEQ 域组合），
+'       随后应用“论文表题”样式。
 Public Sub InsertTblNo_RibbonFun(ByVal control As IRibbonControl)
     Dim aField As Field, bField As Field
     Dim aRange As Range
@@ -317,6 +363,9 @@ ERROR_HANDLER:
     If Not (ur Is Nothing) Then ur.EndCustomRecord
 End Sub
 
+' 过程：InsertDefNo_RibbonFun（Ribbon：插入定义编号）
+' 功能：生成“定义<章号>-<序号>：”并从“论文定义”样式起排，随后把编号部分
+'       （段首到冒号）设为加粗、中文黑体、西文 Times New Roman。
 Public Sub InsertDefNo_RibbonFun(ByVal control As IRibbonControl)
     Dim aField As Field, bField As Field
     Dim aRange As Range
@@ -355,6 +404,8 @@ ERROR_HANDLER:
     If Not (ur Is Nothing) Then ur.EndCustomRecord
 End Sub
 
+' 过程：InsertTheoremNo_RibbonFun（Ribbon：插入定理编号）
+' 功能：生成“定理<章号>-<序号>：”，套用“论文定义”样式并加粗编号部分。
 Public Sub InsertTheoremNo_RibbonFun(ByVal control As IRibbonControl)
     Dim aField As Field, bField As Field
     Dim aRange As Range
@@ -395,6 +446,8 @@ ERROR_HANDLER:
     If Not (ur Is Nothing) Then ur.EndCustomRecord
 End Sub
 
+' 过程：InsertCorollaryNo_RibbonFun（Ribbon：插入推论编号）
+' 功能：生成“推论<章号>-<序号>：”，套用“论文定义”样式并加粗编号部分。
 Public Sub InsertCorollaryNo_RibbonFun(ByVal control As IRibbonControl)
     Dim aField As Field, bField As Field
     Dim aRange As Range
@@ -435,6 +488,8 @@ ERROR_HANDLER:
     If Not (ur Is Nothing) Then ur.EndCustomRecord
 End Sub
 
+' 过程：InsertLemmaNo_RibbonFun（Ribbon：插入引理编号）
+' 功能：生成“引理<章号>-<序号>：”，套用“论文定义”样式并加粗编号部分。
 Public Sub InsertLemmaNo_RibbonFun(ByVal control As IRibbonControl)
     Dim aField As Field, bField As Field
     Dim aRange As Range
@@ -475,6 +530,8 @@ ERROR_HANDLER:
     If Not (ur Is Nothing) Then ur.EndCustomRecord
 End Sub
 
+' 过程：InsertProblemNo_RibbonFun（Ribbon：插入问题编号）
+' 功能：生成“问题<章号>-<序号>：”，套用“论文定义”样式并加粗编号部分。
 Public Sub InsertProblemNo_RibbonFun(ByVal control As IRibbonControl)
     Dim aField As Field, bField As Field
     Dim aRange As Range
@@ -515,6 +572,8 @@ ERROR_HANDLER:
     If Not (ur Is Nothing) Then ur.EndCustomRecord
 End Sub
 
+' 过程：InsertConclusionNo_RibbonFun（Ribbon：插入结论编号）
+' 功能：生成“结论<章号>-<序号>：”，套用“论文定义”样式并加粗编号部分。
 Public Sub InsertConclusionNo_RibbonFun(ByVal control As IRibbonControl)
     Dim aField As Field, bField As Field
     Dim aRange As Range
@@ -555,6 +614,10 @@ ERROR_HANDLER:
     If Not (ur Is Nothing) Then ur.EndCustomRecord
 End Sub
 
+' 过程：InsertAlgorithmTbl_RibbonFun（Ribbon：插入算法）
+' 功能：先调用 InsertAlgorithmNo 插入算法标题行，再在其后插入 3 行 2 列的算法表：
+'       左列依次为“输入”“输出”“伪代码”，右侧为内容区（伪代码列用宋体/
+'       Courier New 9 磅、固定行距 12 磅）。
 Public Sub InsertAlgorithmTbl_RibbonFun(ByVal control As IRibbonControl)
     Dim tbl As Table
     Dim rng As Range
@@ -637,10 +700,15 @@ ERROR_HANDLER:
     If Not (ur Is Nothing) Then ur.EndCustomRecord
 End Sub
 
+' 过程：InsertAlgorithmNo_RibbonFun（Ribbon：插入算法编号）
+' 功能：Ribbon 入口，直接转调 InsertAlgorithmNo。
 Public Sub InsertAlgorithmNo_RibbonFun(ByVal control As IRibbonControl)
     InsertAlgorithmNo
 End Sub
 
+' 过程：InsertAlgorithmNo
+' 功能：在光标处生成“算法<章号>-<序号>”并按“论文算法标题”样式格式化；
+'       供“插入算法编号”按钮与 InsertAlgorithmTbl_RibbonFun 复用。
 Private Sub InsertAlgorithmNo()
     Dim aField As Field, bField As Field
     Dim aRange As Range
@@ -674,11 +742,15 @@ ERROR_HANDLER:
     If Not (ur Is Nothing) Then ur.EndCustomRecord
 End Sub
 
+' 过程：ShowInfoDialog_RibbonFun（Ribbon：论文基础信息）
+' 功能：显示 BaseInfoForm 窗体，用于录入封面/扉页基础信息。
 Public Sub ShowInfoDialog_RibbonFun(ByVal control As IRibbonControl)
     BaseInfoForm.Show
 End Sub
 
 
+' 过程：H1_RibbonFun（Ribbon：标题 1）
+' 功能：将当前段落样式设为“标题 1”（只能作用于单个段落）。
 Public Sub H1_RibbonFun(control As IRibbonControl)
     ' Applies the "heading1" style To max 1 paragraph
     ' Remove SpaceBefore from a directly following "heading2"
@@ -697,6 +769,8 @@ ERROR_HANDLER:
     If Not (ur Is Nothing) Then ur.EndCustomRecord
 End Sub
 
+' 过程：H2_RibbonFun（Ribbon：标题 2）
+' 功能：将当前段落样式设为“标题 2”。
 Public Sub H2_RibbonFun(control As IRibbonControl)
     ' Applies the "heading2" style To max 1 paragraph
     ' Remove space before, If H2 directly follows H1
@@ -715,6 +789,9 @@ ERROR_HANDLER:
     If Not (ur Is Nothing) Then ur.EndCustomRecord
 End Sub
 
+' 过程：H3_RibbonFun（Ribbon：标题 3）
+' 功能：将当前段落样式设为“标题 3”；若上一段为“标题 1/2”，
+'       则去掉当前段落的段前间距（避免连排标题间距过大）。
 Public Sub H3_RibbonFun(control As IRibbonControl)
     ' Applies the built-in Heading 3 style To max 1 paragraph
     ' Remove vertical space before paragraph If H3 directly follows H2 Or H1
@@ -745,6 +822,8 @@ ERROR_HANDLER:
     If Not (ur Is Nothing) Then ur.EndCustomRecord
 End Sub
 
+' 过程：H4_RibbonFun（Ribbon：标题 4）
+' 功能：将当前段落样式设为“标题 4”；若上一段为“标题 1/2/3”，则去掉段前间距。
 Public Sub H4_RibbonFun(control As IRibbonControl)
     ' Applies the built-in Heading 4 style To max 1 paragraph
     ' Remove vertical space before paragraph If H4 directly follows H3, H2, Or H1
@@ -775,6 +854,8 @@ ERROR_HANDLER:
     If Not (ur Is Nothing) Then ur.EndCustomRecord
 End Sub
 
+' 过程：H5_RibbonFun（Ribbon：标题 5）
+' 功能：将当前段落样式设为“标题 5”；若上一段为“标题 1~4”，则去掉段前间距。
 Public Sub H5_RibbonFun(control As IRibbonControl)
     ' Applies the built-in Heading 5 style To max 1 paragraph
     ' Remove vertical space before paragraph If H4 directly follows H3, H2, Or H1
@@ -805,6 +886,8 @@ ERROR_HANDLER:
     If Not (ur Is Nothing) Then ur.EndCustomRecord
 End Sub
 
+' 过程：H6_RibbonFun（Ribbon：标题 6）
+' 功能：将当前段落样式设为“标题 6”；若上一段为“标题 1~5”，则去掉段前间距。
 Public Sub H6_RibbonFun(control As IRibbonControl)
     ' Applies the built-in Heading 6 style To max 1 paragraph
     ' Remove vertical space before paragraph If H4 directly follows H3, H2, Or H1
@@ -835,6 +918,8 @@ ERROR_HANDLER:
     If Not (ur Is Nothing) Then ur.EndCustomRecord
 End Sub
 
+' 过程：MakeBulletItem_RibbonFun（Ribbon：无序列表）
+' 功能：将选区段落应用“论文无序列表”样式（支持多段落）。
 Public Sub MakeBulletItem_RibbonFun(control As IRibbonControl)
     'Applies the "论文无序列表" style
     Dim ur As UndoRecord
@@ -855,6 +940,8 @@ ERROR_HANDLER:
     If Not (ur Is Nothing) Then ur.EndCustomRecord
 End Sub
 
+' 过程：MakeNumNoIndentItem_RibbonFun（Ribbon：无缩序号）
+' 功能：将选区段落应用“论文无缩序号”样式（支持多段落）。
 Public Sub MakeNumNoIndentItem_RibbonFun(control As IRibbonControl)
     'Applies the "论文无缩序号" style
     Dim ur As UndoRecord
@@ -875,6 +962,8 @@ ERROR_HANDLER:
     If Not (ur Is Nothing) Then ur.EndCustomRecord
 End Sub
 
+' 过程：MakeNumItem_RibbonFun（Ribbon：有序列表）
+' 功能：将选区段落应用“论文有序列表”样式（支持多段落）。
 Public Sub MakeNumItem_RibbonFun(control As IRibbonControl)
     'Applies the "论文有序列表" style
     'Adjust the indent To the number of "numitem" paragraph in the current group
@@ -898,6 +987,12 @@ ERROR_HANDLER:
     If Not (ur Is Nothing) Then ur.EndCustomRecord
 End Sub
 
+' 过程：CalcNumIndent（当前未启用，调用处已注释）
+' 功能：按当前一组“论文有序列表”（一级）段落的数量（<10 / <100 / 其他）
+'       批量调整左缩进（0.4 / 0.55 / 0.7 cm）与悬挂缩进（-0.1 cm），
+'       使序号宽度变化时正文仍对齐。
+' 参数：objFirstNumPara / objLastNumPara - 选区首尾段落（按引用传入，
+'       并向外扩展到整组列表的首尾）。
 Private Sub CalcNumIndent(ByRef objFirstNumPara As Paragraph, ByRef objLastNumPara As Paragraph)
     Dim objRange As Range
     
@@ -935,6 +1030,9 @@ Private Sub CalcNumIndent(ByRef objFirstNumPara As Paragraph, ByRef objLastNumPa
     End With
 End Sub
 
+' 过程：ListLevelUp_RibbonFun（Ribbon：提升列表级别）
+' 功能：把选中列表段落的编号级别 +1（即增加一级缩进）。
+'       仅对“论文有序列表/论文无序列表/论文无缩序号”有效，最高 6 级。
 Public Sub ListLevelUp_RibbonFun(control As IRibbonControl)
     'Increases the current list level, i.e. the indentation
     'Only available For lists
@@ -966,6 +1064,8 @@ ERROR_HANDLER:
     If Not (ur Is Nothing) Then ur.EndCustomRecord
 End Sub
 
+' 过程：ListLevelDown_RibbonFun（Ribbon：降低列表级别）
+' 功能：把选中列表段落的编号级别 -1（即减少一级缩进）；已是一级时静默取消。
 Public Sub ListLevelDown_RibbonFun(control As IRibbonControl)
     'Decreases the current list level, i.e. the indentation
     'Only available For lists
@@ -1001,6 +1101,9 @@ ERROR_HANDLER:
     If Not (ur Is Nothing) Then ur.EndCustomRecord
 End Sub
 
+' 过程：RestartNumbering_RibbonFun（Ribbon：切换序号）
+' 功能：对当前自动编号列表切换/重置编号：当前编号值 >1 时重新从 1 开始，
+'       否则继续原有编号（重新应用当前列表模板）。
 Public Sub RestartNumbering_RibbonFun(control As IRibbonControl)
     'Restarts the numbering (If in a numbered list) from the first selected paragraphs
     Dim ur As UndoRecord
@@ -1032,11 +1135,18 @@ ERROR_HANDLER:
     If Not (ur Is Nothing) Then ur.EndCustomRecord
 End Sub
 
+' 过程：RestoreSettings_RibbonFun（Ribbon：模板检查恢复）
+' 功能：依次恢复标准页面设置（RestorePageSetup）并检查恢复全部模板样式
+'       （CheckEnsureStyles）。
 Public Sub RestoreSettings_RibbonFun(control As IRibbonControl)
     RestorePageSetup
     CheckEnsureStyles
 End Sub
 
+' 过程：RestorePageSetup
+' 功能：检查文档页面设置是否符合模板要求；不符时先询问用户，
+'       确认后按 A4 纵向恢复页面参数、逐节套用规范页边距并设置断字选项。
+'       （Document_Open 事件也会自动调用）
 Public Sub RestorePageSetup()
     Dim ur As UndoRecord
     Dim sec As Section
@@ -1085,6 +1195,9 @@ End Sub
 
 ' 第 1 节：上下 25mm、左右 30mm
 ' 其余节：上下 25.4mm（2.54cm）、左右 31.7mm（3.17cm）
+' 过程：ApplySectionMargins
+' 功能：为指定节设置规范页边距：第 1 节上下 25mm、左右 30mm；
+'       其余节上下 25.4mm、左右 31.7mm；页眉/页脚距边界 15/17.5mm。
 Private Sub ApplySectionMargins(ByVal sec As Section)
     With sec.PageSetup
         If sec.Index = 1 Then
@@ -1104,6 +1217,9 @@ Private Sub ApplySectionMargins(ByVal sec As Section)
 End Sub
 
 ' 校验单个节的页边距是否与该节应有的规范值一致
+' 过程：SectionMarginsOK
+' 功能：检查单个节的上下左右页边距及页眉/页脚距离是否均与规范值一致
+'       （容差 1 磅），全部一致返回 True。
 Private Function SectionMarginsOK(ByVal sec As Section) As Boolean
     Dim vVert As Double
     Dim vHorz As Double
@@ -1139,6 +1255,10 @@ Private Function SectionMarginsOK(ByVal sec As Section) As Boolean
     SectionMarginsOK = True
 End Function
 
+' 过程：StdPageSetup
+' 功能：检查文档页面设置（纸张、方向、装订线、奇偶页/首页不同、行号、
+'       尾注、镜像边距、双页拼版、各节页边距、自动断字等）是否符合模板标准；
+'       任一不符立即返回 False（False 表示需要恢复）。
 Private Function StdPageSetup() As Boolean
     Dim sec As Section
     On Error Resume Next
@@ -1195,6 +1315,16 @@ Private Function StdPageSetup() As Boolean
     StdPageSetup = True
 End Function
 
+' 过程：CheckEnsureStyles（模板检查恢复的核心）
+' 功能：确保 Ribbon 中可用的全部模板样式在文档中存在且规格正确：
+'       逐个调用 AddMissingStyle，对缺失（或类型被改名备份后新建）的样式
+'       重新设置段落/字体格式（论文正文、摘要、关键词、代码、各类标题、
+'       定义、表格、图题/表题、算法标题、参考文献标题、致谢标题、
+'       作者成果、标题 1~6、三个列表样式、TOC 1~3 等），
+'       最后调用 FixHeadingIndents / FixListStyleIndents 修正标题与列表缩进。
+' 注意：1) 修改“论文无缩序号”样式时 Word 会重排并清除提升段落的直接 numPr，
+'          故先把光标临时移出该类段落，结束后恢复原选区；
+'       2) 列表样式不重写图库/不重链列表模板，避免编号位置漂移。
 Private Sub CheckEnsureStyles()
     ' Make sure that all styles that are available through the custom ribbon are also present in
     ' this document
@@ -1230,6 +1360,9 @@ Private Sub CheckEnsureStyles()
         Selection.Collapse wdCollapseStart
     End If
     
+    ' 以下按样式逐块“检查 + 重设”规范格式：
+    ' AddMissingStyle 负责保证样式存在（缺失则新建；类型不符则把旧样式改名备份后新建），
+    ' 其返回 True 时 objStyle 即为该样式对象，随后的 With 块统一重设其全部格式
     If AddMissingStyle("论文正文", wdStyleTypeParagraph, objStyle) Then
         With objStyle
             .BaseStyle = wdStyleNormal
@@ -1916,6 +2049,9 @@ End Sub
 ' 归零标题样式的缩进：样式自身的绝对缩进 + 编号级别的编号位置与文本位置
 ' 样式级 CharacterUnitLeftIndent 只写 w:leftChars，清不掉 w:left（旧文档里常是 432/576/720 缇，
 ' 即 0.76/1.02/1.27 厘米）；而编号级别自带的 w:ind 优先级又高于样式，所以两处都要归零才干净。
+' 过程：FixHeadingIndents
+' 功能：将“标题 1~9”样式自身的左缩进/首行缩进，以及链接到它们的
+'       列表级别（NumberPosition / TextPosition）全部归零。
 Private Sub FixHeadingIndents()
     Dim doc As Document
     Dim objStyle As Style
@@ -1966,6 +2102,11 @@ End Sub
 ' 旧指纹的直接 numPr 会被清掉（提升过的列表级别丢失），且编号级 w:left 每轮多加一个
 ' NumberPosition(482 缇 = 24.1 磅)，缩进无限增长；收敛后不再写入，两个副作用同时止住
 ' 比较用 Abs() > 1 的容差：宿主按整缇存值，精确相等可能永不收敛
+' 过程：FixListStyleIndents
+' 功能：把文档中已链接到“论文无缩序号/论文有序列表/论文无序列表”的
+'       列表级别归位：无缩序号 NumberPosition=0.85cm、无文本位置、尾部空格；
+'       有序/无序列表 NumberPosition=0.85cm、TextPosition=1.7cm、尾部制表符；
+'       并同步有序/无序列表样式的缩进（左 1.7cm、悬挂 -0.85cm）。
 Private Sub FixListStyleIndents()
     Dim doc As Document
     Dim listTemp As ListTemplate
@@ -2051,6 +2192,8 @@ End Sub
 ' tplc 指纹，指纹一变就被视为陈旧数据清掉，提升过的列表级别(如 a/b)会掉回样式级别。
 ' 同时编号级 w:left 每轮叠加一个 NumberPosition，缩进随执行次数无限增长。
 ' 只读 doc.ListTemplates（文档内实际生效的模板），绝不读写 ListGalleries
+' 过程：CheckHeadingListGallery（调试用，当前未被调用）
+' 功能：弹窗告知“标题 1”在轮廓编号列表库中是否存在对应的列表模板。
 Private Sub CheckHeadingListGallery()
     Dim headingLevel As Integer
     Dim listTempl As ListTemplate
@@ -2071,6 +2214,8 @@ Private Sub CheckHeadingListGallery()
     End If
 End Sub
 
+' 过程：StyleExists
+' 功能：判断文档中是否存在指定名称的样式（存在返回 True）。
 Private Function StyleExists(ByVal StyleName As String) As Boolean
     Dim objStyle As Style
     
@@ -2080,6 +2225,12 @@ Private Function StyleExists(ByVal StyleName As String) As Boolean
     StyleExists = Not (objStyle Is Nothing)
 End Function
 
+' 过程：AddMissingStyle
+' 功能：确保指定样式在文档中存在并返回其对象（NewStyle）。
+' 行为：- 样式不存在：新建（列表样式无法自动新建，抛 ERR_USRMSG 提示）；
+'       - 样式存在且类型正确：直接返回该样式；
+'       - 样式存在但类型不符：把旧样式改名为“<样式名> backupN”后新建。
+' 返回：True 表示 NewStyle 可用（调用方随后重设其格式）。
 Private Function AddMissingStyle(ByVal StyleName As String, ByRef StyleType As WdStyleType, ByRef NewStyle As Style) As Boolean
     Dim i As Long
     
@@ -2121,12 +2272,20 @@ Private Function AddMissingStyle(ByVal StyleName As String, ByRef StyleType As W
     Exit Function
 End Function
 
+' 过程：LoadCuitRibbon_RibbonFun（Ribbon 加载回调）
+' 功能：Ribbon 加载时激活“CuitTab”选项卡（CheckAddIns 调用已停用）。
 Public Sub LoadCuitRibbon_RibbonFun(IRibbon As IRibbonUI)
     On Error Resume Next
     IRibbon.ActivateTab ("CuitTab")
     ' CheckAddIns
 End Sub
 
+' 过程：ApplyParaStyle
+' 功能：将当前选区（一个或多个段落）应用指定段落样式，并把光标折叠到
+'       段落开头（方便继续输入）。
+' 参数：StyleName - 样式名；BuiltInStyleID - 非 0 时按 Word 内置样式 ID 查找；
+'       booMultiPara - 为 False 时多段落选区会报错（仅允许单段落）。
+' 返回：成功 True；样式不存在时以 ERR_USRMSG 提示用户。
 Private Function ApplyParaStyle(ByVal StyleName As String, ByVal BuiltInStyleID As Integer, ByVal booMultiPara As Boolean) As Boolean
     ' Applies a paragraph style To the current selection
     ' - If the booMultiPara flag is Not active, the Function is cancelled For multi-paragraph selections
@@ -2173,6 +2332,10 @@ ERROR_HANDLER:
     If Not (ur Is Nothing) Then ur.EndCustomRecord
 End Function
 
+' 过程：ApplyCharStyle
+' 功能：将当前选区应用指定字符样式；若没有选中文本，
+'       则向左右扩展到空格/换行边界后再应用。
+' 参数：StyleName - 样式名；BuiltInStyleID - 非 0 时按内置样式 ID 查找。
 Private Function ApplyCharStyle(ByVal StyleName As String, ByVal BuiltInStyleID As Integer) As Boolean
     ' Applies a character style To the current selection
     ' If there is no highlighted selection, expand it, Until the Next space of paragraph is found
@@ -2206,6 +2369,12 @@ ERROR_HANDLER:
     If Not (ur Is Nothing) Then ur.EndCustomRecord
 End Function
 
+' 过程：MakeStandard_RibbonFun（Ribbon：应用正文样式）
+' 功能：把选区恢复为“论文正文”默认格式：
+'       - 字体（名称/斜体/加粗）与段落样式定义不一致，或仅选中段落内部分文字时，
+'         调用 ApplyCharStyle 清除字符级格式；
+'       - 否则把选区各段应用“论文正文”样式（首段已是该样式时改为清字符格式）。
+'       处理结束后恢复原选区。
 Public Sub MakeStandard_RibbonFun(control As IRibbonControl)
     ' 1. Different styles selected -> apply the default paragraph style
     ' 2. The font is Not the paragraph standard -> apply the default character format
@@ -2264,6 +2433,8 @@ ERROR_HANDLER:
     If Not (ur Is Nothing) Then ur.EndCustomRecord
 End Sub
 
+' 过程：MakeProgCode_RibbonFun（Ribbon：源代码）
+' 功能：将选中的段落应用“论文程序代码”样式。
 Public Sub MakeProgCode_RibbonFun(control As IRibbonControl)
     Dim ur As UndoRecord
     
@@ -2275,6 +2446,8 @@ Public Sub MakeProgCode_RibbonFun(control As IRibbonControl)
     ur.EndCustomRecord
 End Sub
 
+' 过程：OpenCrossReferenceDialog（调试用，当前未被调用）
+' 功能：尝试打开 Word 内置“交叉引用”对话框并预填引用类型/条目。
 Sub OpenCrossReferenceDialog()
     '未使用
     With Application.Dialogs(wdDialogInsertCrossReference)
@@ -2288,6 +2461,9 @@ Sub OpenCrossReferenceDialog()
     End With
 End Sub
 
+' 过程：CheckAddIns（当前调用已注释）
+' 功能：遍历已加载模板，检测是否安装了 MathType 或 AxMath，
+'       结果写入全局变量 mathTypeFound / axMathFound。
 Private Sub CheckAddIns()
     '检查MathType和AxMath是否安装了
     Dim addInTemplate As Template
@@ -2307,6 +2483,8 @@ Private Sub CheckAddIns()
     Next
 End Sub
 
+' 过程：NestedField（实验代码，当前未被调用）
+' 功能：试验在 MACROBUTTON 域内嵌套 SEQ 域（AMEqn / AMChap / 表）的写法。
 Sub NestedField()
     ' 未使用
     Dim aField As Field, bField As Field
@@ -2328,12 +2506,16 @@ Sub NestedField()
     selection.TypeText " "
 End Sub
 
+' 过程：ToggleFieldCode（调试工具，当前未被调用）
+' 功能：更新全部域并切换域代码显示。
 Sub ToggleFieldCode()
     ' 未使用
     ActiveDocument.Fields.Update
     ActiveDocument.Fields.ToggleShowCodes
 End Sub
 
+' 过程：FindListTemplateLinkedToHeading（调试工具，当前未被调用）
+' 功能：在文档列表模板中查找链接到“标题 1”样式的模板，并弹窗显示其名称与位置。
 Sub FindListTemplateLinkedToHeading()
     ' 未使用
     Dim doc As Document
@@ -2373,6 +2555,8 @@ Sub FindListTemplateLinkedToHeading()
     End If
 End Sub
 
+' 过程：TestStyle（调试工具，当前未被调用）
+' 功能：弹窗显示文档第一个列表模板的名称。
 Sub TestStyle()
     ' 未使用
     Dim StyleName As String
@@ -2386,6 +2570,8 @@ Sub TestStyle()
     MsgBox "name: " & ActiveDocument.ListTemplates(1).name, vbInformation, C_TITLE
 End Sub
 
+' 过程：ListAllBookmarks（调试工具，当前未被调用）
+' 功能：新建文档，列出当前文档全部书签的名称与位置文本。
 Sub ListAllBookmarks()
     ' 未使用
     Dim bm As bookmark
@@ -2480,6 +2666,10 @@ End Sub
 ' === Main code / entry point
 '
 ' ============================================================================================
+' 过程：InsertCrossReference_RibbonFun（Ribbon：插入交叉引用）
+' 功能：调用 InsertCrossReference_ 完成交叉引用的插入或显示格式切换；
+'       随后把光标前移 1 个字符检查是否落在 REF 域上，是则清除该域的直接
+'       格式并套用“论文正文”样式，使引用外观与正文保持一致。
 Public Sub InsertCrossReference_RibbonFun(control As IRibbonControl)
     'Private Sub test_InsertCrossReference()
     Dim rng As Range
@@ -2501,6 +2691,16 @@ Public Sub InsertCrossReference_RibbonFun(control As IRibbonControl)
     End If
 End Sub
 
+' 过程：InsertCrossReference_
+' 功能：分两步（同键切换激活）的交叉引用插入/格式切换主过程：
+'       第 1 次触发：若光标不在 REF 域内，在当前位置添加临时书签 tempforInsert
+'                   并进入插入模式；此时把光标移到目标元素处等待再次触发。
+'       第 2 次触发：识别目标元素类型（列表编号项、标题、SEQ 题注、书签），
+'                   计算其在 Word 交叉引用表中的索引，回到书签位置按当前
+'                   配置选项插入 REF/PAGEREF 域，并删除临时书签。
+'       光标在已有 REF/PAGEREF 域内时：切换该引用在配置选项间的显示格式。
+' 说明：配置串 cfgHeadline / cfgBookmark / cfgFigureTE 可在本过程上部修改；
+'       若存在 UF_PreferenceMgr 用户窗体则优先从注册表中读取配置。
 Function InsertCrossReference_(Optional isActiveState As Variant)
     ' Preparation:
     ' 1) Make sure, the following References are ticked in the VBA editor:
@@ -2792,6 +2992,7 @@ Function InsertCrossReference_(Optional isActiveState As Variant)
     ' Where To insert the XRef:
     ' ============================================================================================
     ' === Check If we are in Insertion-Mode Or Not ===============================================
+    ' === 模式判断：isActive=False 表示尚未进入插入模式（第 1 次触发） ===
     If Not (isActive) Then
         ' ========================================================================================
         ' ===== We are Not in Insertion-Mode!  ==> just remember the position To jump back later
@@ -2802,6 +3003,7 @@ Function InsertCrossReference_(Optional isActiveState As Variant)
         ' Special Function: If the cursor is inside a wdFieldRef-field, Then
         ' - toggle the display among the configured options
         ' - remember the New status For future inserts.
+        ' 若光标位于已有 REF/PAGEREF 域内，则按其当前格式切换到配置中的下一选项并退出
         Index = CursorInField(selection.Range) ' would fail, If .View.ShowFieldCodes = True
         If Index <> 0 Then
             ' ====================================================================================
@@ -2872,6 +3074,7 @@ Function InsertCrossReference_(Optional isActiveState As Variant)
             ' ====================================================================================
             ' ===== Insert temporary Bookmark:
             ' Remember the current position within the document by putting a bookmark there:
+            ' 首次触发：用临时书签记住插入位置，进入插入模式，等待第 2 次触发
             ActiveDocument.Bookmarks.Add name:="tempforInsert", Range:=selection.Range
             isActive = True ' remember that we are in Insertion-Mode
             '            Call RibbonControl.setAButtonState("BtnTCrossRef", True)
@@ -2886,6 +3089,7 @@ Function InsertCrossReference_(Optional isActiveState As Variant)
         ' ===== Find out the type of the element To cross-reference To.
         '       It could be a Headline, Figure, Bookmark, ...
         paramRefType = ""
+        ' 第 2 次触发：根据光标所在段落的列表类型判断要引用的元素类型
         Select Case selection.Paragraphs(1).Range.ListFormat.ListType
             Case wdListSimpleNumbering ' bullet lists, numbered Elements
                 paramRefType = wdRefTypeNumberedItem
@@ -3017,6 +3221,7 @@ retryfinding:
             ' Refresh, ohne dass es als 膎derung getracked wird:
             storeTracking = ActiveDocument.TrackRevisions
             ActiveDocument.TrackRevisions = False
+            ' 未直接找到目标时：临时关闭修订记录，从头遍历文档中的 SEQ 域刷新题注编号，再重试查找
             selection.HomeKey Unit:=wdStory
             
             Do ' alle SEQ-Felder abklappern
@@ -3059,6 +3264,7 @@ retryfinding:
         End If
         
         ' Jetzt das eigentliche Einf黦en des Querverweises an der urspr黱glichen Stelle:
+        ' 回到最初记录的位置，按识别结果与当前配置选项插入交叉引用
         selection.GoTo what:=wdGoToBookmark, name:="tempforInsert"
         If found = True Then
             ' Read the correct array the currently selected options:
@@ -3087,6 +3293,7 @@ retryfinding:
             Stop
         End If
         
+        ' 插入完成：退出插入模式，并（在下方）清理临时书签
         isActive = False
         '        Call RibbonControl.setAButtonState("BtnTCrossRef", False)
         
@@ -3158,6 +3365,9 @@ End Function
 ' === Worker routines
 '
 ' ============================================================================================
+' 过程：CleanHidden
+' 功能：取指定范围第一段的可见文本（先包含隐藏文字确定段落范围，
+'       再排除隐藏文字取出文本），用于题注/书签文本的比对。
 Private Function CleanHidden(RangeIn As Range) As String
     Dim Range2 As Range
     Dim Range4 As Range
@@ -3187,6 +3397,9 @@ Private Function CleanHidden(RangeIn As Range) As String
     CleanHidden = thetext
 End Function
 
+' 过程：AddDefaults
+' 功能：给配置字符串中每个 REF/PAGEREF 代码段（单引号字面量之前的部分）
+'       追加默认开关（如 hyperlink 与 MERGEFORMAT）。
 Private Function AddDefaults(ByRef thestring, tobeAdded As String) As String
     'AddDefaults = RegExReplace(theString, "(R(EF)?|P(AGEREF)?)", "$1" & " " & tobeAdded)
     ' https://regex101.com/r/QT00K9/1
@@ -3198,6 +3411,17 @@ Private Function AddDefaults(ByRef thestring, tobeAdded As String) As String
     '    AddDefaults = Left(AddDefaults, Len(AddDefaults) - 1)
 End Function
 
+' 过程：InsertCrossRefs
+' 功能：按配置选项向当前选区插入（或改写）一段交叉引用。选项字符串由多个
+'       部件依次组成：域代码部件（如 REF \r）交给 Insert1CrossRef 处理；
+'       文本部件（配置中用单引号包起来的文字）直接插入。
+' 参数：mode - 0 改写现有域开关；1 用 Selection.InsertCrossReference 插入；
+'              2 用 Fields.Add 直接插入完整域代码
+'       optionstring - 当前选项字符串
+'       paramRefType - 引用类型（wdRefTypeBookmark / 其他）
+'       Index - 目标在 Word 引用项目表中的索引或书签名
+'       refcode - 目标书签名（_Ref...），用于拼接域代码
+'       moveCursor - True 时最后把光标退回到最后一个域之后，便于继续切换格式
 Private Function InsertCrossRefs(mode As Integer, _
         optionstring As String, _
         ByVal paramRefType As Variant, _
@@ -3296,6 +3520,14 @@ Private Function InsertCrossRefs(mode As Integer, _
     Loop While True
 End Function
 
+' 过程：Insert1CrossRef
+' 功能：插入或改写单个交叉引用域（按 mode 选择实现方式）。
+' 参数：mode=0 - 改写已有域：param2 为域索引，param3 为开关串，param4 为书签名；
+'       mode=1 - 用 Selection.InsertCrossReference 生成：param1 引用类型，
+'                param2 引用项索引，param3 域代码串（解析主开关 REF/PAGEREF
+'                及修饰开关 \r/\n/\w/\c/\h/\p/\#0，并追加其余开关）；
+'       mode=2 - 用 Fields.Add 直接写入完整域代码（param4）。
+' 返回：True 成功；False 参数/域代码无效。
 Private Function Insert1CrossRef(mode As Integer, Optional param1 As Variant, _
         Optional param2 As Variant, _
         Optional param3 As Variant, _
@@ -3451,6 +3683,15 @@ Private Function Insert1CrossRef(mode As Integer, Optional param1 As Variant, _
     Insert1CrossRef = True
 End Function
 
+' 过程：MultifieldDelete
+' 功能：光标位于某交叉引用（可能是“域 + 文字”组成的多部件组合）内时，
+'       在配置选项数组 optionArray 中按顺序检测当前显示格式属于哪个选项：
+'       逐部件比对文本内容与域代码（题注类还会用标题文本核对显示结果），
+'       找到后把整段组合剪切删除，并返回该选项的索引。
+' 参数：optionArray - 配置的各选项；optionPtr - 当前选项指针（找到后原地更新）；
+'       myCode - 原域代码；Index - 光标所在域的索引；
+'       checkbyText - 题注类识别用的正则；includeLast - 预留参数。
+' 返回：找到的选项索引；-1 表示未找到或出错。
 Private Function MultifieldDelete(optionArray As Variant, _
         ByRef optionPtr As Integer, _
         myCode As String, _
@@ -3644,6 +3885,10 @@ Private Function MultifieldDelete(optionArray As Variant, _
     End If
 End Function
 
+' 过程：strPrepare
+' 功能：把注册表/文本框中保存的配置字符串整理为内部使用的格式：
+'       去掉双引号注释、去除换行、把非字面量的 | 转为换行、处理 <? 与 \' 转义，
+'       并按 withBlanks 决定是保留每行空白（格式串）还是用 | 压缩（关键字串）。
 Private Function strPrepare(string1 As String, Optional withBlanks As Boolean = True) As String
     ' Prepare a configuration string from registry/textbox For use in <InsertCrossReference>.
     ' Therefore, we have To Do the following:
@@ -3688,6 +3933,10 @@ Private Function strPrepare(string1 As String, Optional withBlanks As Boolean = 
     strPrepare = string1
 End Function
 
+' 过程：CodesComply
+' 功能：比较两个 REF/PAGEREF 域代码的“开关集合”是否等价：
+'       把期望代码中的每个开关单词从待检代码中逐一移除，
+'       最终两者都为空（允许开关顺序任意）时返回 True。
 Private Function CodesComply(ByVal CodeToBCheck As String, ByVal CodeExpected As String) As Boolean
     Dim Element As Variant
     
@@ -3722,6 +3971,12 @@ Private Function CodesComply(ByVal CodeToBCheck As String, ByVal CodeExpected As
     End If
 End Function
 
+' 过程：getXRefIndex
+' 功能：根据引用类型与目标文本，取得目标在 Word 交叉引用项目表中的索引：
+'       书签 - 直接把文本作为书签名返回；
+'       其他 - 遍历 GetCrossReferenceItems(RefType) 查找匹配项。
+' 参数：RefType - 引用类型；text - 待匹配文本；Index - 输出：索引或书签名。
+' 返回：找到 True，否则 False。
 Private Function getXRefIndex(RefType, text, Index As Variant) As Boolean
     
     Dim thisitem As String
@@ -3795,6 +4050,10 @@ Private Function getXRefIndex(RefType, text, Index As Variant) As Boolean
     End If
 End Function
 
+' 过程：isSubtitle
+' 功能：判断书签所在段落的首段文本是否符合题注识别正则
+'       （用于区分图表题注与普通标题）。
+' 参数：bookmark - 书签名；regexneedle - 题注识别正则。
 Private Function isSubtitle(bookmark As String, regexneedle As String) As Boolean
     Dim thetext As String
     
@@ -3811,6 +4070,9 @@ Private Function isSubtitle(bookmark As String, regexneedle As String) As Boolea
     End If
 End Function
 
+' 过程：ReplaceAbbrev
+' 功能：把配置串中的缩写主开关 R / P（按词边界匹配）分别展开为 REF / PAGEREF。
+' 返回：找到并替换返回 True；找不到关键字则弹窗提示并返回 False。
 Private Function ReplaceAbbrev(thestring) As Boolean
     Dim rmatch As Variant
     Dim needle As String
@@ -3837,6 +4099,9 @@ Private Function ReplaceAbbrev(thestring) As Boolean
     ReplaceAbbrev = True
 End Function
 
+' 过程：ChangeFields（调试/批量工具，当前未被调用）
+' 功能：遍历文档所有 REF 域，演示把 REF 改写为 PAGEREF 的流程；
+'       当前循环体在调试输出后即跳过（skipsome），实际不会修改文档。
 Private Sub ChangeFields()
     Dim objDoc As Document
     Dim objFld As Field
@@ -3874,6 +4139,9 @@ End Sub
 ' ============================================================================================
 ' === Navigation
 ' ============================================================================================
+' 过程：CursorInField
+' 功能：判断给定范围（通常为光标）是否落在某个 REF/PAGEREF 域的结果区域内
+'       （允许紧贴域后 1 个字符），是则返回该域的索引，否则返回 0。
 Private Function CursorInField(theRange As Range) As Long
     ' If the cursor is currently positioned in a Word field of type wdFieldRef,
     ' Then this Function returns the index of this field.
@@ -3906,6 +4174,8 @@ End Function
 ' ============================================================================================
 ' === Use of arrays
 ' ============================================================================================
+' 过程：IsInArray
+' 功能：判断字符串是否在数组中（支持空数组、可选忽略大小写）。
 Private Function IsInArray(ByVal stringToBeFound As String, arr As Variant, Optional CaseInsensitive As Boolean = False) As Boolean
     Dim i
     Dim dummy As Integer
@@ -3941,6 +4211,8 @@ End Function
 ' ============================================================================================
 ' === Regex
 ' ============================================================================================
+' 过程：RegExReplace
+' 功能：用 VBScript 正则对字符串做全局替换（可选多行模式），返回替换结果。
 Private Function RegExReplace(Quelle As Variant, Expression As Variant, replacement As Variant, Optional multiline As Boolean = False) As String
     ' Beispiel f黵 einen Aufruf:
     ' (w黵de bei mehrfachen Backslashes hintereinander jeweils den ersten wegnehmen)
@@ -3956,6 +4228,9 @@ Private Function RegExReplace(Quelle As Variant, Expression As Variant, replacem
     RegExReplace = re.Replace(Quelle, replacement)
 End Function
 
+' 过程：regEx
+' 功能：用正则匹配字符串，返回第一个匹配的第一个子匹配文本；
+'       无匹配或出错时返回 False。
 Private Function regEx(Quelle As Variant, Expression As String) As Variant
     Dim extract As Object
     Dim re As Object
@@ -3971,6 +4246,11 @@ Private Function regEx(Quelle As Variant, Expression As String) As Variant
     End If
 End Function
 
+' 过程：rgex
+' 功能：带输出模板的正则提取：对 strInput 应用 matchPattern，按 outputPattern
+'       （可含 $0~$n 引用）格式化输出。
+'       behaviour 为空取第 1 个匹配、为数字取第 n 个匹配、为 "*" 返回全部匹配
+'       （格式为“{数量}|{结果1}|{结果2}|...”）。无匹配时返回 False。
 Private Function rgex(strInput As String, matchPattern As String, _
     Optional ByVal outputPattern As String = "$0", Optional ByVal behaviour As String = "") As Variant
     ' How it works:
@@ -4092,6 +4372,10 @@ Private Function rgex(strInput As String, matchPattern As String, _
     End If
 End Function
 
+' 过程：GetPart
+' 功能：从配置选项字符串中取出第 thePosition 个部件（正数从前数、负数从后数），
+'       部件之间以单引号 ' 分隔，代码与文本交替出现；同时通过 isCode 返回该部件
+'       是域代码还是文本；越界时返回空串并把 thePosition 置 0。
 Private Function GetPart(thestring, thePosition, Optional ByRef isCode As Boolean) As Variant
     ' thePosition counts  1, 2, ...
     '                 Or -1, -2, ... To find from behind
@@ -4146,6 +4430,9 @@ End Function
 ' ============================================================================================
 ' === String manipulation
 ' ============================================================================================
+' 过程：strReplaceNonLits
+' 功能：替换字符串中“不在单引号字面量内”的子串（支持转义引号），
+'       用于把配置串中非字面量的 | 替换为换行等。
 Private Function strReplaceNonLits(string1, tbremoved, tbinserted) As String
     Const apo = "'" ' special character For literals
     
@@ -4178,6 +4465,9 @@ Private Function strReplaceNonLits(string1, tbremoved, tbinserted) As String
     strReplaceNonLits = string1
 End Function
 
+' 过程：strRemoveComments
+' 功能：删除配置串中不在单引号字面量内的双引号注释（从双引号到行尾），
+'       同样识别 \' 转义引号。
 Private Function strRemoveComments(string1) As String
     Const eol = vbNewLine ' end of line; (vbNewLine=chr(13)+chr(10) )
     Const apo = "'" ' special character For literals
@@ -4219,6 +4509,9 @@ Private Function strRemoveComments(string1) As String
     strRemoveComments = string1
 End Function
 
+' 过程：UnCAPS
+' 功能：临时取消范围的“全部大写”字体格式并返回其文本
+'       （读取 SEQ 域代码时避免被全大写显示干扰）。
 Private Function UnCAPS(aInput As Variant) As String
     Dim result As String
     
@@ -4234,6 +4527,8 @@ End Function
 '
 ' ============================================================================================
 
+' 过程：About_RibbonFun（Ribbon：关于）
+' 功能：弹窗显示模板名称、简介、非商业用途提示、版本号、作者与项目地址。
 Public Sub About_RibbonFun(ByVal control As IRibbonControl)
     MsgBox TEXT_AppName + vbCrLf _
          + vbCrLf _
@@ -4246,6 +4541,8 @@ Public Sub About_RibbonFun(ByVal control As IRibbonControl)
         vbOKOnly + vbInformation, C_TITLE
 End Sub
 
+' 过程：GetLatestVersion_Github_RibbonFun（Ribbon：GitHub 发布页）
+' 功能：用资源管理器打开 GitHub 仓库地址。
 Public Sub GetLatestVersion_Github_RibbonFun(ByVal control As IRibbonControl)
     On Error GoTo errHandle
     
@@ -4261,6 +4558,8 @@ errHandle:
     End If
 End Sub
 
+' 过程：GetLatestVersion_Gitee_RibbonFun（Ribbon：Gitee 发布页）
+' 功能：用资源管理器打开 Gitee 仓库地址。
 Public Sub GetLatestVersion_Gitee_RibbonFun(ByVal control As IRibbonControl)
     On Error GoTo errHandle
     
@@ -4277,6 +4576,11 @@ errHandle:
 End Sub
 
 ' 在选中段落或整个文档中，删除中英文字符间、段落开始前、段落结束后、中文标点前后的空格（不会删除英文间的空格）
+' 过程：RemoveSpaces_RibbonFun（Ribbon：删除多余空格）
+' 功能：对选区（未选中文本时先询问，确认后对整个文档）依次执行：
+'       1) 删除中文与相邻英文/数字之间的空格；
+'       2) 删除中文标点前、后的多余空格；
+'       3) 删除段落标记(^13)与手动换行(^l)前后的行首/行尾空格。
 Public Sub RemoveSpaces_RibbonFun(ByVal control As IRibbonControl)
     Dim myRange As Range
     Dim response As VbMsgBoxResult
@@ -4448,6 +4752,9 @@ ERROR_HANDLER:
 End Sub
 
 ' 在选中段落或整个文档中，使用中文标点替换中文字符间的英文标点
+' 过程：ReplacePunctuationInChinese_RibbonFun（Ribbon：替换英文标点）
+' 功能：对选区（未选中文本时先询问，确认后对整个文档），把夹在两个中文字符
+'       之间的英文标点 , . ? ! : ; 替换为对应的中文全角标点。
 Public Sub ReplacePunctuationInChinese_RibbonFun(ByVal control As IRibbonControl)
     Dim myRange As Range
     Dim response As VbMsgBoxResult
@@ -4505,6 +4812,10 @@ ERROR_HANDLER:
     If Not (ur Is Nothing) Then ur.EndCustomRecord
 End Sub
 
+' 过程：CheckUpdate_RibbonFun（Ribbon：检查更新）
+' 功能：请求 Gitee Releases API（owner=tiejunwang，repo=cuit_thesis_template）
+'       获取最新发布 tag，与当前 Version 比较；有新版本则询问后打开 Gitee 发布页，
+'       否则提示当前已是最新版本。
 Public Sub CheckUpdate_RibbonFun(ByVal control As IRibbonControl)
     Dim http As Object
     Dim url As String
@@ -4579,6 +4890,8 @@ ERROR_HANDLER:
 End Sub
 
 ' 从JSON响应中提取版本号
+' 过程：ExtractVersionFromJSON
+' 功能：从 Gitee 返回的 JSON 文本中提取 tag_name 字段的值，并去掉前缀 v。
 Private Function ExtractVersionFromJSON(jsonText As String) As String
     Dim versionTag As String
     Dim startPos As Long
@@ -4601,6 +4914,9 @@ Private Function ExtractVersionFromJSON(jsonText As String) As String
 End Function
 
 ' 比较版本号 (返回: 1=version1>version2, 0=相等, -1=version1<version2)
+' 过程：CompareVersions
+' 功能：按点号分段比较两个版本号（缺段按 0 处理），
+'       返回 1 / 0 / -1 分别表示 version1 大于 / 等于 / 小于 version2。
 Private Function CompareVersions(version1 As String, version2 As String) As Integer
     Dim v1Parts() As String
     Dim v2Parts() As String
@@ -4642,6 +4958,9 @@ Private Function CompareVersions(version1 As String, version2 As String) As Inte
     CompareVersions = 0
 End Function
 
+' 过程：ShowErrorMsg
+' 功能：统一错误处理：ERR_USRMSG 仅提示错误描述；ERR_CANCEL 静默；
+'       其余弹窗显示“上下文消息 + 错误描述”（严重错误图标）。
 Private Sub ShowErrorMsg(err As ErrObject, msg As String)
     If err.Number = ERR_USRMSG Then
         MsgBox err.Description, vbExclamation, C_TITLE
@@ -4650,6 +4969,11 @@ Private Sub ShowErrorMsg(err As ErrObject, msg As String)
     End If
 End Sub
 
+' 过程：ChangeTemplate_RibbonFun（Ribbon：更换模板）
+' 功能：弹出文件对话框选择 .dot / .dotm 模板；从文件名解析版本号，
+'       若不含版本信息或版本不高于当前版本，则警告并让用户确认是否继续；
+'       确认后把当前文档的 AttachedTemplate 切换为所选模板，
+'       同时关闭“打开时更新样式”以免覆盖文档已有格式。
 Public Sub ChangeTemplate_RibbonFun(ByVal control As IRibbonControl)
     Dim fd As FileDialog
     Dim chosenFile As String
@@ -4716,6 +5040,9 @@ ERROR_HANDLER:
     If Not (ur Is Nothing) Then ur.EndCustomRecord
 End Sub
 
+' 过程：ExtractVersionFromFilePath
+' 功能：从文件名中提取版本号：找到字母 v 后，连续读取数字与点号组成的部分，
+'       供“更换模板”校验新旧版本使用。
 Private Function ExtractVersionFromFilePath(filePath As String) As String
     Dim fileName As String
     Dim vPosition As Long
