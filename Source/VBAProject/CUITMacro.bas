@@ -4519,7 +4519,7 @@ Public Sub CheckUpdate_RibbonFun(ByVal control As IRibbonControl)
     Dim repoName As String
     'repoOwner = "sk8boy"      ' GitHub用户名
     repoOwner = "tiejunwang"      ' Gitee用户名
-    repoName = "cuit_dissertation_template"  ' 仓库名称
+    repoName = "cuit_thesis_template"  ' 仓库名称
     
     On Error GoTo ERROR_HANDLER
     
