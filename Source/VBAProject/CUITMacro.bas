@@ -30,7 +30,7 @@ Public mathTypeFound As Boolean
 Public axMathFound As Boolean
 
 ' 当前模板版本号（构建脚本 makeVBAProjectFile.py 会按 Version.txt 自动替换本行）
-Const Version = "v3.0.3"
+Const Version = "v3.0.4"
 
 ' 项目仓库地址（用于“关于”对话框与“检查更新”）
 Const TEXT_GithubUrl = "https://github.com/sk8boy/cuit_thesis_template"
@@ -4532,10 +4532,10 @@ End Function
 Public Sub About_RibbonFun(ByVal control As IRibbonControl)
     MsgBox TEXT_AppName + vbCrLf _
          + vbCrLf _
-         + TEXT_Description + vbCrLf _ + vbCrLf _
+         + TEXT_Description + vbCrLf + vbCrLf _
          + TEXT_NonCommecialPrompt + vbCrLf + vbCrLf _
          + TEXT_VersionPrompt + Version + vbCrLf _
-         + TEXT_Author + vbCrLf _ + vbCrLf _
+         + TEXT_Author + vbCrLf + vbCrLf _
          + TEXT_GiteeUrl + vbCrLf _
          + TEXT_GithubUrl, _
         vbOKOnly + vbInformation, C_TITLE
